@@ -25,3 +25,4 @@
 - Formati 16:9, 9:16 i 1:1 te HD i Full HD za pregled, projekt i MP4 izvoz.
 - Povlačenje isječaka na novu poziciju i dupliciranje inspektorom ili tipkama Ctrl+D.
 - Minijature snimki i fotografija na vremenskoj traci, uz ograničenu memorijsku predmemoriju.
+- Fotografije se prepoznaju prema sadržaju datoteke. Provjera izvoza pokreće se i prije izrade instalacijskog paketa.

@@ -39,6 +39,17 @@ struct Media {
     kind: &'static str,
 }
 
+fn still_image(file: &Path) -> bool {
+    let mut signature = [0; 8];
+    let Ok(mut input) = fs::File::open(file) else { return false; };
+    if input.read_exact(&mut signature).is_err() {
+        return false;
+    }
+    signature == *b"\x89PNG\r\n\x1a\n"
+        || signature.starts_with(&[0xff, 0xd8, 0xff])
+        || signature.starts_with(b"BM")
+}
+
 fn probe(resources: Option<&Path>, file: &Path) -> Result<(Media, bool), String> {
     let output = result(command(resources, "ffprobe")
         .args(["-v", "error", "-protocol_whitelist", "file", "-show_format", "-show_streams", "-of", "json"])
@@ -47,7 +58,7 @@ fn probe(resources: Option<&Path>, file: &Path) -> Result<(Media, bool), String>
     let streams = value["streams"].as_array().ok_or("No media streams found")?;
     let video = streams.iter().any(|stream| stream["codec_type"] == "video" && stream["disposition"]["attached_pic"] != 1);
     let audio = streams.iter().any(|stream| stream["codec_type"] == "audio");
-    let still = matches!(value["format"]["format_name"].as_str(), Some("png_pipe" | "jpeg_pipe" | "bmp_pipe"));
+    let still = still_image(file);
     let duration = value["format"]["duration"].as_str()
         .and_then(|seconds| seconds.parse::<f64>().ok())
         .filter(|seconds| seconds.is_finite() && *seconds > 0.0);
@@ -351,7 +362,8 @@ fn render_project(
             "video" if clip.end <= media.duration + 0.001 => {
                 encoder.arg("-ss").arg(clip.start.to_string());
             }
-            _ => return Err("Invalid media or clip duration".into()),
+            _ => return Err(format!("Invalid {} clip range {}–{} s for {} (source duration {} s)",
+                media.kind, clip.start, clip.end, input.display(), media.duration)),
         }
         let audio_stream = if has_audio { "0:a:0" } else { "1:a:0" };
         let mut filter = clip_filter(clip.title.as_ref(), temp.path(), width, height)?;

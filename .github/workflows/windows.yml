@@ -19,6 +19,10 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: cargo test --manifest-path src-tauri/Cargo.toml
+      - name: Verify project export before packaging
+        run: |
+          $env:VIDEOCAT_TEST_RESOURCE_DIR = (Resolve-Path src-tauri).Path
+          cargo test --manifest-path src-tauri/Cargo.toml installed_media_round_trip -- --ignored --nocapture
       - run: npm run tauri build
       - run: ./scripts/test-windows-package.ps1
       - uses: actions/upload-artifact@v4
