@@ -12,7 +12,8 @@
 | Naslov po isječku i postupno pojavljivanje | IMPLEMENTIRANO |
 | Prijelaz kroz crno između isječaka | IMPLEMENTIRANO |
 | Dodatni prijelazi i napredne animacije | PLANIRANO |
-| Automatsko spremanje, oporavak, nedavni projekti i minijature | PLANIRANO |
+| Lokalne kopije nespremljenih projekata i njihov oporavak | IMPLEMENTIRANO |
+| Nedavni projekti i minijature | PLANIRANO |
 | Poništavanje, ponavljanje i do 100 izmjena po sesiji | IMPLEMENTIRANO |
 | Napredna vremenska traka i višeslojna kompozicija | PLANIRANO |
 | Lyrics Video Editor, efekti, predlošci, titlovi i lokalni AI | PLANIRANO |

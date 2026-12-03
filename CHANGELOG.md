@@ -1,5 +1,10 @@
 # Promjene
 
+## 0.1.1 – u razvoju
+
+- Lokalne kopije nespremljenih projekata i oporavak s početnog zaslona.
+- Postavka instalacijskog paketa koja blokira vraćanje na stariju verziju.
+
 ## 0.1.0 – u razvoju
 
 - Tauri projekt, dvojezično sučelje, originalni znak i tri teme.

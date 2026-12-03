@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { convertFileSrc, invoke } from '@tauri-apps/api/core';
 import { open, save } from '@tauri-apps/plugin-dialog';
 import { createHistory, record, redo, undo } from './history';
+import { readDrafts, removeDraft, writeDraft, type Draft } from './recovery';
 import logo from './logo.svg';
 import './style.css';
 
@@ -13,8 +14,8 @@ type Project = { clips: Clip[]; music?: Music };
 type Media = { duration: number; kind: 'video' | 'audio' | 'image' };
 const filename = (path: string) => path.split(/[/\\]/).pop() || path;
 const strings = {
-  hr: { tagline: 'Stvaraj bez ograničenja', create: 'Novi projekt', open: 'Otvori projekt', save: 'Spremi projekt', undo: 'Poništi', redo: 'Ponovi', imports: 'Uvezi medije', export: 'Izvezi MP4', exporting: 'Izvoz u tijeku…', success: 'MP4 je spremljen.', timeline: 'Vremenska traka', empty: 'Uvezi videozapis ili fotografiju za početak.', inspector: 'Odabrani isječak', title: 'Naslov (do 60 znakova)', fade: 'Postupno pojavljivanje', dip: 'Prijelaz kroz crno do sljedećeg isječka', music: 'Dodaj glazbu', musicVolume: 'Glasnoća glazbe', audioOnly: 'Odaberi zvučnu datoteku.', duration: 'Trajanje fotografije (s)', stop: 'Zaustavi pregled', start: 'Početak (s)', end: 'Kraj (s)', left: 'Pomakni lijevo', right: 'Pomakni desno', remove: 'Ukloni', split: 'Podijeli na pokazivaču', light: 'Svijetla', dark: 'Tamna', system: 'Sistemska', sequence: 'Reproduciraj od odabira', saved: 'Projekt je spremljen.', confirm: 'Odbaciti nespremljene promjene?', unsupported: 'Pregled ili uvoz ovog medija nije dostupan.', invalid: 'Projekt ima neispravne podatke.', home: 'Odaberi novi projekt ili otvori spremljeni projekt.' },
-  en: { tagline: 'Create without limits', create: 'New project', open: 'Open project', save: 'Save project', undo: 'Undo', redo: 'Redo', imports: 'Import media', export: 'Export MP4', exporting: 'Exporting…', success: 'MP4 saved.', timeline: 'Timeline', empty: 'Import a video or photo to start.', inspector: 'Selected clip', title: 'Title (up to 60 characters)', fade: 'Fade in', dip: 'Dip to black before next clip', music: 'Add music', musicVolume: 'Music volume', audioOnly: 'Select an audio file.', duration: 'Photo duration (s)', stop: 'Stop preview', start: 'Start (s)', end: 'End (s)', left: 'Move left', right: 'Move right', remove: 'Remove', split: 'Split at playhead', light: 'Light', dark: 'Dark', system: 'System', sequence: 'Play from selection', saved: 'Project saved.', confirm: 'Discard unsaved changes?', unsupported: 'This media cannot be imported or previewed.', invalid: 'Invalid project data.', home: 'Create a project or open a saved project.' },
+  hr: { tagline: 'Stvaraj bez ograničenja', create: 'Novi projekt', open: 'Otvori projekt', save: 'Spremi projekt', undo: 'Poništi', redo: 'Ponovi', imports: 'Uvezi medije', export: 'Izvezi MP4', exporting: 'Izvoz u tijeku…', success: 'MP4 je spremljen.', timeline: 'Vremenska traka', empty: 'Uvezi videozapis ili fotografiju za početak.', inspector: 'Odabrani isječak', title: 'Naslov (do 60 znakova)', fade: 'Postupno pojavljivanje', dip: 'Prijelaz kroz crno do sljedećeg isječka', music: 'Dodaj glazbu', musicVolume: 'Glasnoća glazbe', audioOnly: 'Odaberi zvučnu datoteku.', duration: 'Trajanje fotografije (s)', stop: 'Zaustavi pregled', start: 'Početak (s)', end: 'Kraj (s)', left: 'Pomakni lijevo', right: 'Pomakni desno', remove: 'Ukloni', split: 'Podijeli na pokazivaču', light: 'Svijetla', dark: 'Tamna', system: 'Sistemska', sequence: 'Reproduciraj od odabira', saved: 'Projekt je spremljen.', confirm: 'Odbaciti nespremljene promjene?', drafts: 'Projekti za oporavak', recover: 'Oporavi projekt', discard: 'Odbaci kopiju', confirmDiscard: 'Odbaciti ovu kopiju za oporavak?', untitled: 'Projekt bez naziva', recoveryError: 'Kopiju za oporavak nije bilo moguće zapisati. Spremi projekt ručno.', unsupported: 'Pregled ili uvoz ovog medija nije dostupan.', invalid: 'Projekt ima neispravne podatke.', home: 'Odaberi novi projekt ili otvori spremljeni projekt.' },
+  en: { tagline: 'Create without limits', create: 'New project', open: 'Open project', save: 'Save project', undo: 'Undo', redo: 'Redo', imports: 'Import media', export: 'Export MP4', exporting: 'Exporting…', success: 'MP4 saved.', timeline: 'Timeline', empty: 'Import a video or photo to start.', inspector: 'Selected clip', title: 'Title (up to 60 characters)', fade: 'Fade in', dip: 'Dip to black before next clip', music: 'Add music', musicVolume: 'Music volume', audioOnly: 'Select an audio file.', duration: 'Photo duration (s)', stop: 'Stop preview', start: 'Start (s)', end: 'End (s)', left: 'Move left', right: 'Move right', remove: 'Remove', split: 'Split at playhead', light: 'Light', dark: 'Dark', system: 'System', sequence: 'Play from selection', saved: 'Project saved.', confirm: 'Discard unsaved changes?', drafts: 'Projects to recover', recover: 'Recover project', discard: 'Discard copy', confirmDiscard: 'Discard this recovery copy?', untitled: 'Untitled project', recoveryError: 'The recovery copy could not be saved. Save the project manually.', unsupported: 'This media cannot be imported or previewed.', invalid: 'Invalid project data.', home: 'Create a project or open a saved project.' },
 };
 
 function App() {
@@ -26,6 +27,9 @@ function App() {
   const { clips, music } = history.current;
   const dirty = savedProject !== history.current;
   const [selected, setSelected] = useState(0);
+  const [drafts, setDrafts] = useState(() => readDrafts(localStorage));
+  const [draftId, setDraftId] = useState<string>();
+  const [recoveryError, setRecoveryError] = useState(false);
   const [projectPath, setProjectPath] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
@@ -86,6 +90,26 @@ function App() {
   useEffect(() => {
     if (!playing) soundtrack.current?.pause();
   }, [playing]);
+
+  useEffect(() => {
+    if (!draftId) return;
+    try {
+      if (dirty) {
+        writeDraft(localStorage, {
+          id: draftId,
+          source: projectPath,
+          updated: Date.now(),
+          project: { version: 1, ...history.current },
+        });
+      } else {
+        removeDraft(localStorage, draftId);
+      }
+      setDrafts(readDrafts(localStorage));
+      setRecoveryError(false);
+    } catch {
+      setRecoveryError(true);
+    }
+  }, [dirty, draftId, history.current, projectPath]);
 
   function update(next: Clip[], group?: string) {
     setHistory(current => record(current, { ...current.current, clips: next }, group));
@@ -151,8 +175,17 @@ function App() {
     } finally { setBusy(false); }
   }
 
+  function discardCurrentDraft() {
+    if (draftId) {
+      removeDraft(localStorage, draftId);
+      setDrafts(readDrafts(localStorage));
+    }
+  }
+
   function create() {
     if (dirty && !window.confirm(t.confirm)) return;
+    discardCurrentDraft();
+    setDraftId(crypto.randomUUID());
     setActive(true);
     resetProject({ clips: [] });
     setSelected(0);
@@ -173,11 +206,7 @@ function App() {
     return { kind: media.kind, duration: media.duration } as const;
   }
 
-  async function openProject() {
-    if (dirty && !window.confirm(t.confirm)) return;
-    const path = await open({ filters: [{ name: 'VideoCat', extensions: ['videocat'] }] });
-    if (!path) return;
-    const project = JSON.parse(await invoke<string>('read_project', { path }));
+  async function decodeProject(project: any): Promise<Project> {
     if (project?.version !== 1 || !Array.isArray(project.clips) || project.clips.length > 100) throw new Error(t.invalid);
     const next: Clip[] = [];
     for (const value of project.clips) {
@@ -204,10 +233,35 @@ function App() {
       if (media.kind !== 'audio') throw new Error(t.audioOnly);
       savedMusic = { path, volume };
     }
-    resetProject({ clips: next, music: savedMusic });
+    return { clips: next, music: savedMusic };
+  }
+
+  async function openProject() {
+    if (dirty && !window.confirm(t.confirm)) return;
+    const path = await open({ filters: [{ name: 'VideoCat', extensions: ['videocat'] }] });
+    if (!path) return;
+    const project = await decodeProject(JSON.parse(await invoke<string>('read_project', { path })));
+    discardCurrentDraft();
+    resetProject(project);
+    setDraftId(crypto.randomUUID());
     select(0);
     setProjectPath(path);
     setActive(true);
+  }
+
+  async function recover(draft: Draft) {
+    const project = await decodeProject(draft.project);
+    setHistory(createHistory(project));
+    setDraftId(draft.id);
+    select(0);
+    setProjectPath(undefined);
+    setActive(true);
+  }
+
+  function discard(draft: Draft) {
+    if (!window.confirm(t.confirmDiscard)) return;
+    removeDraft(localStorage, draft.id);
+    setDrafts(readDrafts(localStorage));
   }
 
   async function saveProject() {
@@ -352,8 +406,20 @@ function App() {
       </>}
     </nav>
     {message && <p className={error ? 'message error' : 'message'} role={error ? 'alert' : 'status'}>{message}</p>}
+    {recoveryError && <p className="message error" role="alert">{t.recoveryError}</p>}
     {!active ? <section className="home">
       <img src={logo} alt="" /><h1>VideoCat</h1><p>{t.tagline}</p><small>{t.home}</small>
+      {drafts.length > 0 && <div className="recovery-list">
+        <h2>{t.drafts}</h2>
+        {drafts.map(draft => <div className="recovery-row" key={draft.id}>
+          <div>
+            <strong>{draft.source ? filename(draft.source) : t.untitled}</strong>
+            <small>{new Date(draft.updated).toLocaleString(language === 'hr' ? 'hr-HR' : 'en-GB')}</small>
+          </div>
+          <button disabled={busy} onClick={() => void run(() => recover(draft))}>{t.recover}</button>
+          <button disabled={busy} onClick={() => void run(async () => discard(draft))}>{t.discard}</button>
+        </div>)}
+      </div>}
     </section> : <>
       {music && <audio ref={soundtrack} preload="metadata" src={convertFileSrc(music.path)} />}
       <div className="workspace">

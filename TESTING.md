@@ -8,3 +8,4 @@
 - FFmpeg provjera naslova s hrvatskim slovima, postotkom i dvotočkom potvrdila je crni prvi kadar i vidljiv naslov nakon 0,5 s.
 - FFmpeg provjera prijelaza spojila je dva isječka od jedne sekunde. Analiza kadrova potvrdila je zatamnjenje, dva crna kadra na spoju, postupni povratak svjetline, ukupno 60 kadrova i trajanje od dvije sekunde.
 - Provjera povijesti u Node.js potvrdila je grupiranje unosa, poništavanje, ponavljanje, odbacivanje grane nakon nove izmjene i granicu od 100 koraka. TypeScript i Vite izgradnja prolaze.
+- Provjera lokalnih kopija u Node.js potvrdila je redoslijed po datumu, uklanjanje odabrane kopije, čitanje uz oštećen zapis i čuvanje putanja s hrvatskim znakovima. TypeScript i Vite izgradnja prolaze. Windows provjera treba zatvoriti aplikaciju s nespremljenim izmjenama, oporaviti projekt, nadograditi instalaciju 0.1.0 na 0.1.1 i provjeriti projekte i postavke.

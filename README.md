@@ -32,3 +32,7 @@ U inspektoru odabranog isječka upiši naslov i po želji uključi **Postupno po
 Za prijelaz kroz crno odaberi prvi od dva susjedna isječka i u inspektoru uključi **Prijelaz kroz crno do sljedećeg isječka**. Slika prvog isječka zatamnjuje se pred kraj, a slika sljedećeg postupno se vraća. Prijelaz ne mijenja trajanje slijeda i primjenjuje se na sliku.
 
 **Poništi** i **Ponovi** prate do 100 izmjena u otvorenom projektu. Možeš ih koristiti iz gornje alatne trake ili s Ctrl+Z, Ctrl+Y i Ctrl+Shift+Z. Dok upisuješ u polje, prečaci za poništavanje pripadaju tom polju. Ctrl+S sprema projekt.
+
+VideoCat sprema lokalne kopije nespremljenih izmjena. Nakon ponovnog pokretanja odaberi **Oporavi projekt** na početnom zaslonu. Oporavljeni projekt možeš spremiti zasebno. Kopija nestaje nakon uspješnog spremanja ili izričitog odbacivanja. Medijske datoteke ostaju na izvornim lokacijama.
+
+Za ručno ažuriranje zatvori VideoCat i pokreni noviji instalacijski paket iste vrste. Za instalaciju putem EXE-a koristi novi setup EXE, a za MSI koristi novi MSI. Konfiguracija zadržava identitet aplikacije i blokira instaliranje starije verzije preko novije. Provjera nadogradnje i oporavka korisničkih podataka na instaliranom Windowsu još je otvorena. Automatsko ažuriranje iz aplikacije predviđeno je za kasniju fazu.

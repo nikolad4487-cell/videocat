@@ -1,6 +1,6 @@
 {
   "productName": "VideoCat",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "identifier": "online.formapoint.videocat",
   "build": {"beforeDevCommand":"npm run dev","devUrl":"http://localhost:5173","beforeBuildCommand":"npm run build","frontendDist":"../dist"},
   "app": {
@@ -10,5 +10,5 @@
       "assetProtocol":{"enable":true,"scope":[]}
     }
   },
-  "bundle":{"active":true,"targets":["nsis","msi"],"icon":["icons/icon.png","icons/icon.ico"],"fileAssociations":[{"ext":["videocat"],"name":"VideoCat Project","role":"Editor"}]}
+  "bundle":{"windows":{"allowDowngrades":false},"active":true,"targets":["nsis","msi"],"icon":["icons/icon.png","icons/icon.ico"],"fileAssociations":[{"ext":["videocat"],"name":"VideoCat Project","role":"Editor"}]}
 }

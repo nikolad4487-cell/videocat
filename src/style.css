@@ -52,3 +52,7 @@ aside .title-fade-setting { display:flex; align-items:center; }
 .title-fade-setting input { width:auto; }
 
 .dip-overlay { position:absolute; inset:0; background:#000; pointer-events:none; }
+.recovery-list { width:min(100%, 38rem); margin-top:1.75rem; text-align:left; }
+.recovery-row { display:flex; align-items:center; gap:0.65rem; margin-top:0.7rem; border:1px solid var(--border); border-radius:0.55rem; background:var(--panel); padding:0.7rem; }
+.recovery-row > div { flex:1; min-width:0; overflow-wrap:anywhere; }
+.recovery-row small { display:block; margin-top:0.2rem; }
