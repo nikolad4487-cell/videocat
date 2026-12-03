@@ -26,3 +26,5 @@ Windows workflow izrađuje nepotpisane razvojne NSIS i MSI pakete kao artefakte 
 Vidi [status funkcionalnosti](FEATURE_STATUS.md), [arhitekturu](ARCHITECTURE.md) i [provjere](TESTING.md).
 
 **Uvezi medije** prihvaća i PNG, JPG ili BMP fotografije. Početno trajanje fotografije je 5 sekundi. U inspektoru ga možeš promijeniti. **Dodaj glazbu** dodaje jednu zvučnu datoteku od početka slijeda. Glasnoću podesi na glazbenoj traci ispod isječaka. Izvoz miješa glazbu sa zvukom snimaka i završava na kraju videa.
+
+U inspektoru odabranog isječka upiši naslov i po želji uključi **Postupno pojavljivanje**. Naslov se sprema s projektom. Za izvoz naslova potrebni su FFmpeg s filtrom drawtext i Arial na Windowsu.

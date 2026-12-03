@@ -4,5 +4,5 @@
 - [x] Uvesti FFprobe i osnovni slijed isječaka.
 - [ ] Potvrditi Rust kompilaciju i pokretanje Tauri prozora na Windowsu.
 - [ ] Provjeriti stvarni izvoz putem pokrenute desktop aplikacije.
-- [ ] Dodati naslove i dijeljen model pregleda i izvoza.
-- [ ] Dodati prijelaz i animaciju te izvršiti kriterije prihvaćanja.
+- [x] Dodati naslov po isječku s prikazom i MP4 izvozom.
+- [ ] Dodati prijelaz te izvršiti kriterije prihvaćanja.

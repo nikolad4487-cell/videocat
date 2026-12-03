@@ -87,11 +87,42 @@ fn save_project(path: String, data: String) -> Result<(), String> {
     fs::rename(&temp, path).map_err(|error| error.to_string())
 }
 
+const FRAME_FILTER: &str = "scale=1920:1080:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=1920:1080:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30";
+
+#[derive(Deserialize)]
+struct Title {
+    text: String,
+    fade: bool,
+}
+
+fn clip_filter(title: Option<&Title>, directory: &Path) -> Result<String, String> {
+    let Some(title) = title.filter(|title| !title.text.trim().is_empty()) else {
+        return Ok(FRAME_FILTER.into());
+    };
+    if title.text.chars().count() > 60 || title.text.chars().any(char::is_control) {
+        return Err("The title must be a single line of up to 60 characters".into());
+    }
+    let font = if cfg!(windows) {
+        let windows = std::env::var_os("WINDIR").ok_or("Windows font directory not found")?;
+        PathBuf::from(windows).join("Fonts").join("arial.ttf")
+    } else {
+        PathBuf::from("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf")
+    };
+    let font_copy = directory.join("title-font.ttf");
+    if !font_copy.exists() {
+        fs::copy(font, &font_copy).map_err(|error| format!("Title font: {error}"))?;
+    }
+    fs::write(directory.join("title.txt"), title.text.trim()).map_err(|error| error.to_string())?;
+    let opacity = if title.fade { ":alpha='min(1,t/0.4)'" } else { "" };
+    Ok(format!("{FRAME_FILTER},drawtext=fontfile=title-font.ttf:textfile=title.txt:expansion=none:fontsize=44:fontcolor=white:borderw=3:bordercolor=black:x=(w-text_w)/2:y=h*0.08{opacity}"))
+}
+
 #[derive(Deserialize)]
 struct Clip {
     path: String,
     start: f64,
     end: f64,
+    title: Option<Title>,
 }
 
 #[derive(Deserialize)]
@@ -147,10 +178,11 @@ async fn export_video(app: AppHandle, clips: Vec<Clip>, music: Option<Music>, pa
                 _ => return Err("Invalid media or clip duration".into()),
             }
             let audio_stream = if has_audio { "0:a:0" } else { "1:a:0" };
+            let filter = clip_filter(clip.title.as_ref(), temp.path())?;
             result(encoder.arg("-i").arg(input)
                 .args(["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo"])
                 .arg("-t").arg((clip.end - clip.start).to_string())
-                .args(["-map","0:v:0","-map",audio_stream,"-af","apad","-c:a","aac","-ac","2","-ar","48000","-vf","scale=1920:1080:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=1920:1080:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30", "-c:v","libx264","-preset","veryfast","-pix_fmt","yuv420p"])
+                .args(["-map","0:v:0","-map",audio_stream,"-af","apad","-c:a","aac","-ac","2","-ar","48000","-vf",&filter, "-c:v","libx264","-preset","veryfast","-pix_fmt","yuv420p"])
                 .arg(&segment).output())?;
             list.push_str(&format!("file '{segment}'\n"));
         }

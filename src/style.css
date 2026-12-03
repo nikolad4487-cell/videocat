@@ -45,3 +45,10 @@ aside p { margin:0; color:var(--muted); }
 .still { display:block; width:100%; max-height:60vh; object-fit:contain; }
 .music-track { display:flex; flex-wrap:wrap; align-items:center; gap:0.75rem; border-top:1px solid var(--border); padding-top:0.65rem; }
 .music-track label { display:flex; align-items:center; gap:0.4rem; }
+.preview-frame { position:relative; width:min(100%, 106.66vh); aspect-ratio:16/9; container-type:inline-size; }
+.preview-frame video, .preview-frame .still { display:block; height:100%; width:100%; object-fit:contain; }
+.clip-title { position:absolute; inset:8% 2% auto; pointer-events:none; text-align:center; font:2.29cqw Arial,sans-serif; text-shadow:0 0 0.2em #000, 0 0 0.16em #000; overflow:hidden; white-space:pre; }
+.clip-title-fade { animation:title-fade 400ms linear; }
+@keyframes title-fade { from { opacity:0; } }
+aside .title-fade-setting { display:flex; align-items:center; }
+.title-fade-setting input { width:auto; }

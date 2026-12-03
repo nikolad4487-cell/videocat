@@ -9,7 +9,8 @@
 | MP4 1080p sa zvukom isječaka | IMPLEMENTIRANO |
 | Windows desktop pokretanje, NSIS i MSI | U IZRADI |
 | Fotografije PNG, JPG, BMP i jedna glazbena traka s glasnoćom | IMPLEMENTIRANO |
-| Tekst, animacije i prijelazi | PLANIRANO |
+| Naslov po isječku i postupno pojavljivanje | IMPLEMENTIRANO |
+| Prijelazi između isječaka i napredne animacije | PLANIRANO |
 | Automatsko spremanje, oporavak, nedavni projekti i minijature | PLANIRANO |
 | Napredna vremenska traka i višeslojna kompozicija | PLANIRANO |
 | Lyrics Video Editor, efekti, predlošci, titlovi i lokalni AI | PLANIRANO |

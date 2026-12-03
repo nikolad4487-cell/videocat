@@ -5,13 +5,14 @@ import { open, save } from '@tauri-apps/plugin-dialog';
 import logo from './logo.svg';
 import './style.css';
 
-type Clip = { id: string; path: string; duration: number; kind: 'video' | 'image'; start: number; end: number };
+type Title = { text: string; fade: boolean };
+type Clip = { id: string; path: string; duration: number; kind: 'video' | 'image'; start: number; end: number; title?: Title };
 type Music = { path: string; volume: number };
 type Media = { duration: number; kind: 'video' | 'audio' | 'image' };
 const filename = (path: string) => path.split(/[/\\]/).pop() || path;
 const strings = {
-  hr: { tagline: 'Stvaraj bez ograničenja', create: 'Novi projekt', open: 'Otvori projekt', save: 'Spremi projekt', imports: 'Uvezi medije', export: 'Izvezi MP4', exporting: 'Izvoz u tijeku…', success: 'MP4 je spremljen.', timeline: 'Vremenska traka', empty: 'Uvezi videozapis ili fotografiju za početak.', inspector: 'Odabrani isječak', music: 'Dodaj glazbu', musicVolume: 'Glasnoća glazbe', audioOnly: 'Odaberi zvučnu datoteku.', duration: 'Trajanje fotografije (s)', stop: 'Zaustavi pregled', start: 'Početak (s)', end: 'Kraj (s)', left: 'Pomakni lijevo', right: 'Pomakni desno', remove: 'Ukloni', split: 'Podijeli na pokazivaču', light: 'Svijetla', dark: 'Tamna', system: 'Sistemska', sequence: 'Reproduciraj od odabira', saved: 'Projekt je spremljen.', confirm: 'Odbaciti nespremljene promjene?', unsupported: 'Pregled ili uvoz ovog medija nije dostupan.', invalid: 'Projekt ima neispravne podatke.', home: 'Odaberi novi projekt ili otvori spremljeni projekt.' },
-  en: { tagline: 'Create without limits', create: 'New project', open: 'Open project', save: 'Save project', imports: 'Import media', export: 'Export MP4', exporting: 'Exporting…', success: 'MP4 saved.', timeline: 'Timeline', empty: 'Import a video or photo to start.', inspector: 'Selected clip', music: 'Add music', musicVolume: 'Music volume', audioOnly: 'Select an audio file.', duration: 'Photo duration (s)', stop: 'Stop preview', start: 'Start (s)', end: 'End (s)', left: 'Move left', right: 'Move right', remove: 'Remove', split: 'Split at playhead', light: 'Light', dark: 'Dark', system: 'System', sequence: 'Play from selection', saved: 'Project saved.', confirm: 'Discard unsaved changes?', unsupported: 'This media cannot be imported or previewed.', invalid: 'Invalid project data.', home: 'Create a project or open a saved project.' },
+  hr: { tagline: 'Stvaraj bez ograničenja', create: 'Novi projekt', open: 'Otvori projekt', save: 'Spremi projekt', imports: 'Uvezi medije', export: 'Izvezi MP4', exporting: 'Izvoz u tijeku…', success: 'MP4 je spremljen.', timeline: 'Vremenska traka', empty: 'Uvezi videozapis ili fotografiju za početak.', inspector: 'Odabrani isječak', title: 'Naslov (do 60 znakova)', fade: 'Postupno pojavljivanje', music: 'Dodaj glazbu', musicVolume: 'Glasnoća glazbe', audioOnly: 'Odaberi zvučnu datoteku.', duration: 'Trajanje fotografije (s)', stop: 'Zaustavi pregled', start: 'Početak (s)', end: 'Kraj (s)', left: 'Pomakni lijevo', right: 'Pomakni desno', remove: 'Ukloni', split: 'Podijeli na pokazivaču', light: 'Svijetla', dark: 'Tamna', system: 'Sistemska', sequence: 'Reproduciraj od odabira', saved: 'Projekt je spremljen.', confirm: 'Odbaciti nespremljene promjene?', unsupported: 'Pregled ili uvoz ovog medija nije dostupan.', invalid: 'Projekt ima neispravne podatke.', home: 'Odaberi novi projekt ili otvori spremljeni projekt.' },
+  en: { tagline: 'Create without limits', create: 'New project', open: 'Open project', save: 'Save project', imports: 'Import media', export: 'Export MP4', exporting: 'Exporting…', success: 'MP4 saved.', timeline: 'Timeline', empty: 'Import a video or photo to start.', inspector: 'Selected clip', title: 'Title (up to 60 characters)', fade: 'Fade in', music: 'Add music', musicVolume: 'Music volume', audioOnly: 'Select an audio file.', duration: 'Photo duration (s)', stop: 'Stop preview', start: 'Start (s)', end: 'End (s)', left: 'Move left', right: 'Move right', remove: 'Remove', split: 'Split at playhead', light: 'Light', dark: 'Dark', system: 'System', sequence: 'Play from selection', saved: 'Project saved.', confirm: 'Discard unsaved changes?', unsupported: 'This media cannot be imported or previewed.', invalid: 'Invalid project data.', home: 'Create a project or open a saved project.' },
 };
 
 function App() {
@@ -26,6 +27,7 @@ function App() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState(false);
+  const [clipTime, setClipTime] = useState(0);
   const [playing, setPlaying] = useState(false);
   const soundtrack = useRef<HTMLAudioElement>(null);
   const preview = useRef<HTMLVideoElement>(null);
@@ -109,7 +111,12 @@ function App() {
       const maximum = media.kind === 'image' ? 3600 : media.duration + 0.001;
       if (value.start < 0 || value.end > maximum || value.end <= value.start ||
           (media.kind === 'image' && (value.start !== 0 || value.end < 0.1))) throw new Error(t.invalid);
-      next.push({ id: crypto.randomUUID(), path: value.path, start: value.start, end: value.end, ...media });
+      const title = value.title;
+      if (title !== undefined && (typeof title?.text !== 'string' || title.text.length > 60 ||
+          /[\x00-\x1f\x7f-\x9f]/.test(title.text) || typeof title.fade !== 'boolean')) {
+        throw new Error(t.invalid);
+      }
+      next.push({ id: crypto.randomUUID(), path: value.path, start: value.start, end: value.end, ...media, title });
     }
     let savedMusic: Music | undefined;
     if (project.music != null) {
@@ -193,6 +200,10 @@ function App() {
     if (field === 'start' && preview.current) preview.current.currentTime = value;
   }
 
+  function editTitle(title: Title) {
+    update(clips.map((item, index) => index === selected ? { ...item, title } : item));
+  }
+
   function split() {
     const time = preview.current?.currentTime;
     if (!clip || time === undefined || time <= clip.start + 0.04 || time >= clip.end - 0.04 || clips.length >= 100) return;
@@ -235,6 +246,7 @@ function App() {
     }
     if (!player) return;
     player.currentTime = clip.start;
+    setClipTime(0);
     setPlaying(true);
     void player.play().catch(() => setPlaying(false));
   }
@@ -268,14 +280,17 @@ function App() {
       {music && <audio ref={soundtrack} preload="metadata" src={convertFileSrc(music.path)} />}
       <div className="workspace">
         <section className="preview">
-          {clip?.kind === 'image' ? <img className="still" src={convertFileSrc(clip.path)} alt={filename(clip.path)}
+          {clip ? <div className="preview-frame" key={clip.id}>
+          {clip.kind === 'image' ? <img className="still" src={convertFileSrc(clip.path)} alt={filename(clip.path)}
             onError={() => { setError(true); setMessage(t.unsupported); }}
-          /> : clip ? <video key={clip.id} ref={preview} controls src={convertFileSrc(clip.path)}
+          /> : <video ref={preview} controls src={convertFileSrc(clip.path)}
             onLoadedMetadata={event => {
               event.currentTarget.currentTime = clip.start;
+              setClipTime(0);
               if (playing) void event.currentTarget.play().catch(() => setPlaying(false));
             }}
             onTimeUpdate={event => {
+              if (clip.title?.fade) setClipTime(Math.max(0, event.currentTarget.currentTime - clip.start));
               if (event.currentTarget.currentTime >= clip.end && !event.currentTarget.paused) advance();
             }}
             onPause={event => {
@@ -284,7 +299,13 @@ function App() {
             }}
             onEnded={advance}
             onError={() => { setError(true); setMessage(t.unsupported); }}
-          /> : <p>{t.empty}</p>}
+          />}
+          {clip.title?.text.trim() && <div
+            className={clip.title.fade && playing && clip.kind === 'image' ? 'clip-title clip-title-fade' : 'clip-title'}
+            style={{ opacity: clip.title.fade && playing && clip.kind === 'video' ? Math.min(1, clipTime / 0.4) : undefined }}>
+            {clip.title.text.trim()}
+          </div>}
+          </div> : <p>{t.empty}</p>}
         </section>
         {clip && <aside>
           <h2>{t.inspector}</h2><p>{filename(clip.path)}</p>
@@ -303,6 +324,15 @@ function App() {
             <label>{t.end}<input disabled={busy} type="number" step="0.01" value={clip.end} onChange={event => trim('end', event.target.valueAsNumber)} /></label>
             <button disabled={busy} onClick={split}>{t.split}</button>
           </>}
+          <label>{t.title}
+            <input disabled={busy} type="text" maxLength={60} value={clip.title?.text ?? ''}
+              onChange={event => editTitle({ text: event.target.value.replace(/[\x00-\x1f\x7f-\x9f]/g, ''), fade: clip.title?.fade ?? false })} />
+          </label>
+          {clip.title?.text.trim() && <label className="title-fade-setting">
+            <input type="checkbox" disabled={busy} checked={clip.title.fade}
+              onChange={event => editTitle({ text: clip.title!.text, fade: event.target.checked })} />
+            {t.fade}
+          </label>}
           <button disabled={busy} onClick={startPreview}>{playing ? t.stop : t.sequence}</button>
           <button disabled={busy || selected === 0} onClick={() => move(-1)}>{t.left}</button>
           <button disabled={busy || selected === clips.length - 1} onClick={() => move(1)}>{t.right}</button>
