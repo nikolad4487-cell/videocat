@@ -1,0 +1,26 @@
+# VideoCat
+
+Stvaraj bez ograničenja · Create without limits
+
+VideoCat je desktop uređivač videa u razvoju. Trenutna verzija otvara lokalne snimke, organizira ih u jedan slijed, skraćuje ih, sprema projekt i priprema 1080p MP4 putem FFmpega. Aplikacija radi lokalno.
+
+## Pokretanje na Windowsu
+
+Za razvoj trebaju Node.js 24, Rust stable, Microsoft C++ Build Tools, WebView2 i FFmpeg s FFprobeom na putanji PATH. Za MP4 izvoz FFmpeg mora sadržavati libx264 i AAC enkoder.
+
+```powershell
+npm ci
+npm run tauri dev
+```
+
+Odaberi **Novi projekt**, uvezi snimke i u inspektoru postavi početak i kraj odabranog isječka. Promijeni redoslijed po potrebi. **Spremi projekt** zapisuje datoteku .videocat s poveznicama na izvore. **Izvezi MP4** spaja isječke u datoteku od 1920 × 1080, 30 fps. Za pregled izvornog isječka potreban je kodek koji podržava WebView2.
+
+## Izrada paketa
+
+```powershell
+npm run tauri build
+```
+
+Windows workflow izrađuje nepotpisane razvojne NSIS i MSI pakete kao artefakte izgradnje. U ovoj fazi oni koriste FFmpeg i FFprobe s korisničkog PATH-a. Za samostalni instalacijski paket preostaje pripremiti i provjeriti redistribuciju medijskih alata.
+
+Vidi [status funkcionalnosti](FEATURE_STATUS.md), [arhitekturu](ARCHITECTURE.md) i [provjere](TESTING.md).
