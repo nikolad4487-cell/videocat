@@ -31,24 +31,32 @@ struct Media {
     kind: &'static str,
 }
 
+fn probe(app: &AppHandle, file: &Path) -> Result<(Media, bool), String> {
+    let output = result(command(app, "ffprobe")
+        .args(["-v", "error", "-protocol_whitelist", "file", "-show_format", "-show_streams", "-of", "json"])
+        .arg(file).output())?;
+    let value: serde_json::Value = serde_json::from_slice(&output.stdout).map_err(|error| error.to_string())?;
+    let streams = value["streams"].as_array().ok_or("No media streams found")?;
+    let video = streams.iter().any(|stream| stream["codec_type"] == "video" && stream["disposition"]["attached_pic"] != 1);
+    let audio = streams.iter().any(|stream| stream["codec_type"] == "audio");
+    let still = matches!(value["format"]["format_name"].as_str(), Some("png_pipe" | "jpeg_pipe" | "bmp_pipe"));
+    let duration = value["format"]["duration"].as_str()
+        .and_then(|seconds| seconds.parse::<f64>().ok())
+        .filter(|seconds| seconds.is_finite() && *seconds > 0.0);
+    let media = match (video, audio, still, duration) {
+        (true, false, true, _) => Media { duration: 5.0, kind: "image" },
+        (true, _, false, Some(duration)) => Media { duration, kind: "video" },
+        (false, true, _, Some(duration)) => Media { duration, kind: "audio" },
+        _ => return Err("Unsupported media or invalid duration".into()),
+    };
+    Ok((media, audio))
+}
+
 #[tauri::command]
 async fn inspect_media(app: AppHandle, path: String) -> Result<Media, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let file = fs::canonicalize(&path).map_err(|error| error.to_string())?;
-        let output = result(command(&app, "ffprobe")
-            .args(["-v", "error", "-protocol_whitelist", "file", "-show_format", "-show_streams", "-of", "json"])
-            .arg(file).output())?;
-        let value: serde_json::Value = serde_json::from_slice(&output.stdout).map_err(|error| error.to_string())?;
-        let streams = value["streams"].as_array().ok_or("No media streams found")?;
-        let video = streams.iter().any(|stream| stream["codec_type"] == "video" && stream["disposition"]["attached_pic"] != 1);
-        let audio = streams.iter().any(|stream| stream["codec_type"] == "audio");
-        let duration = value["format"]["duration"].as_str().and_then(|seconds| seconds.parse::<f64>().ok());
-        let media = match (video, audio, duration) {
-            (true, _, Some(duration)) if duration.is_finite() && duration > 0.0 => Media {duration, kind: "video"},
-            (true, false, None) => Media { duration: 5.0, kind: "image" },
-            (false, true, Some(duration)) if duration.is_finite() && duration > 0.0 => Media {duration, kind: "audio"},
-            _ => return Err("Unsupported media or invalid duration".into()),
-        };
+        let (media, _) = probe(&app, &file)?;
         app.asset_protocol_scope().allow_file(&path).map_err(|error| error.to_string())?;
         Ok(media)
     }).await.map_err(|error| error.to_string())?
@@ -86,8 +94,14 @@ struct Clip {
     end: f64,
 }
 
+#[derive(Deserialize)]
+struct Music {
+    path: String,
+    volume: f64,
+}
+
 #[tauri::command]
-async fn export_video(app: AppHandle, clips: Vec<Clip>, path: String) -> Result<(), String> {
+async fn export_video(app: AppHandle, clips: Vec<Clip>, music: Option<Music>, path: String) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
         if clips.is_empty() || clips.len() > 100 || Path::new(&path).extension().and_then(|ext| ext.to_str()) != Some("mp4") {
             return Err("Select 1–100 clips and an MP4 destination".into());
@@ -100,6 +114,18 @@ async fn export_video(app: AppHandle, clips: Vec<Clip>, path: String) -> Result<
                 return Err("Select an output different from the source".into());
             }
         }
+        let soundtrack = if let Some(music) = music {
+            let input = fs::canonicalize(music.path).map_err(|error| error.to_string())?;
+            if input == destination || !music.volume.is_finite() || !(0.0..=1.0).contains(&music.volume) {
+                return Err("Invalid soundtrack or volume".into());
+            }
+            if probe(&app, &input)?.0.kind != "audio" {
+                return Err("The soundtrack must be an audio file".into());
+            }
+            Some((input, music.volume))
+        } else {
+            None
+        };
         let temp = tempfile::Builder::new().prefix("videocat-").tempdir_in(parent).map_err(|error| error.to_string())?;
         let mut list = String::new();
         for (index, clip) in clips.iter().enumerate() {
@@ -108,13 +134,20 @@ async fn export_video(app: AppHandle, clips: Vec<Clip>, path: String) -> Result<
             }
             let input = fs::canonicalize(&clip.path).map_err(|error| error.to_string())?;
             let segment = format!("segment-{index}.mp4");
-            let audio = result(command(&app, "ffprobe")
-                .args(["-v", "error", "-protocol_whitelist", "file", "-select_streams", "a:0", "-show_entries", "stream=index", "-of", "csv=p=0"])
-                .arg(&input).output())?;
-            let audio_stream = if audio.stdout.is_empty() { "1:a:0" } else { "0:a:0" };
-            result(command(&app, "ffmpeg").current_dir(temp.path())
-                .args(["-nostdin", "-v", "error", "-protocol_whitelist", "file", "-ss"]).arg(clip.start.to_string())
-                .arg("-i").arg(input)
+            let (media, has_audio) = probe(&app, &input)?;
+            let mut encoder = command(&app, "ffmpeg");
+            encoder.current_dir(temp.path()).args(["-nostdin", "-v", "error", "-protocol_whitelist", "file"]);
+            match media.kind {
+                "image" if clip.start == 0.0 && clip.end <= 3600.0 => {
+                    encoder.args(["-f", "image2", "-pattern_type", "none", "-loop", "1", "-framerate", "30"]);
+                }
+                "video" if clip.end <= media.duration + 0.001 => {
+                    encoder.arg("-ss").arg(clip.start.to_string());
+                }
+                _ => return Err("Invalid media or clip duration".into()),
+            }
+            let audio_stream = if has_audio { "0:a:0" } else { "1:a:0" };
+            result(encoder.arg("-i").arg(input)
                 .args(["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo"])
                 .arg("-t").arg((clip.end - clip.start).to_string())
                 .args(["-map","0:v:0","-map",audio_stream,"-af","apad","-c:a","aac","-ac","2","-ar","48000","-vf","scale=1920:1080:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=1920:1080:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30", "-c:v","libx264","-preset","veryfast","-pix_fmt","yuv420p"])
@@ -123,8 +156,19 @@ async fn export_video(app: AppHandle, clips: Vec<Clip>, path: String) -> Result<
         }
         fs::write(temp.path().join("segments.txt"), list).map_err(|error| error.to_string())?;
         result(command(&app, "ffmpeg").current_dir(temp.path())
-            .args(["-nostdin","-v","error","-f","concat","-i","segments.txt","-c","copy","-movflags","+faststart","output.mp4"]).output())?;
-        fs::rename(temp.path().join("output.mp4"), destination).map_err(|error| error.to_string())
+            .args(["-nostdin","-v","error","-f","concat","-i","segments.txt","-c","copy","-movflags","+faststart","sequence.mp4"]).output())?;
+        let output = if let Some((track, volume)) = soundtrack {
+            let filter = format!("[1:a:0]volume={volume}[music];[0:a:0][music]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.95:level=0:latency=1[audio]");
+            result(command(&app, "ffmpeg").current_dir(temp.path())
+                .args(["-nostdin", "-v", "error", "-i", "sequence.mp4", "-protocol_whitelist", "file", "-i"])
+                .arg(track)
+                .args(["-filter_complex", &filter, "-map", "0:v:0", "-map", "[audio]", "-c:v", "copy", "-c:a", "aac", "-movflags", "+faststart", "output.mp4"])
+                .output())?;
+            "output.mp4"
+        } else {
+            "sequence.mp4"
+        };
+        fs::rename(temp.path().join(output), destination).map_err(|error| error.to_string())
     }).await.map_err(|error| error.to_string())?
 }
 

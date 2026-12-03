@@ -5,12 +5,13 @@ import { open, save } from '@tauri-apps/plugin-dialog';
 import logo from './logo.svg';
 import './style.css';
 
-type Clip = { id: string; path: string; duration: number; start: number; end: number };
+type Clip = { id: string; path: string; duration: number; kind: 'video' | 'image'; start: number; end: number };
+type Music = { path: string; volume: number };
 type Media = { duration: number; kind: 'video' | 'audio' | 'image' };
 const filename = (path: string) => path.split(/[/\\]/).pop() || path;
 const strings = {
-  hr: { tagline: 'Stvaraj bez ograničenja', create: 'Novi projekt', open: 'Otvori projekt', save: 'Spremi projekt', imports: 'Uvezi video', export: 'Izvezi MP4', exporting: 'Izvoz u tijeku…', success: 'MP4 je spremljen.', timeline: 'Vremenska traka', empty: 'Uvezi videozapis za početak.', inspector: 'Odabrani isječak', start: 'Početak (s)', end: 'Kraj (s)', left: 'Pomakni lijevo', right: 'Pomakni desno', remove: 'Ukloni', split: 'Podijeli na pokazivaču', light: 'Svijetla', dark: 'Tamna', system: 'Sistemska', sequence: 'Reproduciraj od odabira', saved: 'Projekt je spremljen.', confirm: 'Odbaciti nespremljene promjene?', unsupported: 'Podržani su videoisječci s poznatim trajanjem.', invalid: 'Projekt ima neispravne podatke.', home: 'Odaberi novi projekt ili otvori spremljeni projekt.' },
-  en: { tagline: 'Create without limits', create: 'New project', open: 'Open project', save: 'Save project', imports: 'Import video', export: 'Export MP4', exporting: 'Exporting…', success: 'MP4 saved.', timeline: 'Timeline', empty: 'Import a video to start.', inspector: 'Selected clip', start: 'Start (s)', end: 'End (s)', left: 'Move left', right: 'Move right', remove: 'Remove', split: 'Split at playhead', light: 'Light', dark: 'Dark', system: 'System', sequence: 'Play from selection', saved: 'Project saved.', confirm: 'Discard unsaved changes?', unsupported: 'Only video clips with known duration are supported.', invalid: 'Invalid project data.', home: 'Create a project or open a saved project.' },
+  hr: { tagline: 'Stvaraj bez ograničenja', create: 'Novi projekt', open: 'Otvori projekt', save: 'Spremi projekt', imports: 'Uvezi medije', export: 'Izvezi MP4', exporting: 'Izvoz u tijeku…', success: 'MP4 je spremljen.', timeline: 'Vremenska traka', empty: 'Uvezi videozapis ili fotografiju za početak.', inspector: 'Odabrani isječak', music: 'Dodaj glazbu', musicVolume: 'Glasnoća glazbe', audioOnly: 'Odaberi zvučnu datoteku.', duration: 'Trajanje fotografije (s)', stop: 'Zaustavi pregled', start: 'Početak (s)', end: 'Kraj (s)', left: 'Pomakni lijevo', right: 'Pomakni desno', remove: 'Ukloni', split: 'Podijeli na pokazivaču', light: 'Svijetla', dark: 'Tamna', system: 'Sistemska', sequence: 'Reproduciraj od odabira', saved: 'Projekt je spremljen.', confirm: 'Odbaciti nespremljene promjene?', unsupported: 'Pregled ili uvoz ovog medija nije dostupan.', invalid: 'Projekt ima neispravne podatke.', home: 'Odaberi novi projekt ili otvori spremljeni projekt.' },
+  en: { tagline: 'Create without limits', create: 'New project', open: 'Open project', save: 'Save project', imports: 'Import media', export: 'Export MP4', exporting: 'Exporting…', success: 'MP4 saved.', timeline: 'Timeline', empty: 'Import a video or photo to start.', inspector: 'Selected clip', music: 'Add music', musicVolume: 'Music volume', audioOnly: 'Select an audio file.', duration: 'Photo duration (s)', stop: 'Stop preview', start: 'Start (s)', end: 'End (s)', left: 'Move left', right: 'Move right', remove: 'Remove', split: 'Split at playhead', light: 'Light', dark: 'Dark', system: 'System', sequence: 'Play from selection', saved: 'Project saved.', confirm: 'Discard unsaved changes?', unsupported: 'This media cannot be imported or previewed.', invalid: 'Invalid project data.', home: 'Create a project or open a saved project.' },
 };
 
 function App() {
@@ -18,6 +19,7 @@ function App() {
   const [theme, setTheme] = useState(localStorage.theme || 'system');
   const [active, setActive] = useState(false);
   const [clips, setClips] = useState<Clip[]>([]);
+  const [music, setMusic] = useState<Music>();
   const [selected, setSelected] = useState(0);
   const [projectPath, setProjectPath] = useState<string>();
   const [dirty, setDirty] = useState(false);
@@ -25,6 +27,7 @@ function App() {
   const [message, setMessage] = useState('');
   const [error, setError] = useState(false);
   const [playing, setPlaying] = useState(false);
+  const soundtrack = useRef<HTMLAudioElement>(null);
   const preview = useRef<HTMLVideoElement>(null);
   const t = strings[language];
   const clip = clips[selected];
@@ -35,6 +38,24 @@ function App() {
     localStorage.language = language;
     localStorage.theme = theme;
   }, [language, theme]);
+
+  useEffect(() => {
+    if (!playing || clip?.kind !== 'image') return;
+    const timer = window.setTimeout(() => {
+      if (selected < clips.length - 1) setSelected(selected + 1);
+      else setPlaying(false);
+    }, clip.end * 1000);
+    return () => window.clearTimeout(timer);
+  }, [clip, clips.length, playing, selected]);
+
+  useEffect(() => {
+    const player = soundtrack.current;
+    if (player && music) player.volume = music.volume;
+  }, [music]);
+
+  useEffect(() => {
+    if (!playing) soundtrack.current?.pause();
+  }, [playing]);
 
   function update(next: Clip[]) {
     setClips(next);
@@ -55,6 +76,7 @@ function App() {
     if (dirty && !window.confirm(t.confirm)) return;
     setActive(true);
     setClips([]);
+    setMusic(undefined);
     setSelected(0);
     setProjectPath(undefined);
     setDirty(false);
@@ -70,8 +92,8 @@ function App() {
 
   async function inspect(path: string) {
     const media = await invoke<Media>('inspect_media', { path });
-    if (media.kind !== 'video') throw new Error(t.unsupported);
-    return media.duration;
+    if (media.kind === 'audio') throw new Error(t.unsupported);
+    return { kind: media.kind, duration: media.duration } as const;
   }
 
   async function openProject() {
@@ -83,11 +105,24 @@ function App() {
     const next: Clip[] = [];
     for (const value of project.clips) {
       if (typeof value?.path !== 'string' || !Number.isFinite(value.start) || !Number.isFinite(value.end)) throw new Error(t.invalid);
-      const duration = await inspect(value.path);
-      if (value.start < 0 || value.end > duration + 0.001 || value.end <= value.start) throw new Error(t.invalid);
-      next.push({ id: crypto.randomUUID(), path: value.path, start: value.start, end: value.end, duration });
+      const media = await inspect(value.path);
+      const maximum = media.kind === 'image' ? 3600 : media.duration + 0.001;
+      if (value.start < 0 || value.end > maximum || value.end <= value.start ||
+          (media.kind === 'image' && (value.start !== 0 || value.end < 0.1))) throw new Error(t.invalid);
+      next.push({ id: crypto.randomUUID(), path: value.path, start: value.start, end: value.end, ...media });
+    }
+    let savedMusic: Music | undefined;
+    if (project.music != null) {
+      const { path, volume } = project.music;
+      if (typeof path !== 'string' || typeof volume !== 'number' || !Number.isFinite(volume) || volume < 0 || volume > 1) {
+        throw new Error(t.invalid);
+      }
+      const media = await invoke<Media>('inspect_media', { path });
+      if (media.kind !== 'audio') throw new Error(t.audioOnly);
+      savedMusic = { path, volume };
     }
     setClips(next);
+    setMusic(savedMusic);
     select(0);
     setProjectPath(path);
     setDirty(false);
@@ -97,22 +132,22 @@ function App() {
   async function saveProject() {
     const path = projectPath || await save({ defaultPath: 'VideoCat.videocat', filters: [{ name: 'VideoCat', extensions: ['videocat'] }] });
     if (!path) return;
-    await invoke('save_project', { path, data: JSON.stringify({ version: 1, clips }, null, 2) });
+    await invoke('save_project', { path, data: JSON.stringify({ version: 1, clips, music }, null, 2) });
     setProjectPath(path);
     setDirty(false);
     setMessage(t.saved);
   }
 
-  async function importVideos() {
-    const paths = await open({ multiple: true, filters: [{ name: 'Video', extensions: ['mp4', 'mov', 'mkv', 'webm', 'avi', 'wmv', 'mpeg', 'm4v'] }] });
+  async function importMedia() {
+    const paths = await open({ multiple: true, filters: [{ name: 'Media', extensions: ['mp4', 'mov', 'mkv', 'webm', 'avi', 'wmv', 'mpeg', 'm4v', 'png', 'jpg', 'jpeg', 'bmp'] }] });
     if (!paths?.length) return;
     if (paths.length + clips.length > 100) throw new Error(t.invalid);
     const next = [...clips];
     const failures: string[] = [];
     for (const path of paths) {
       try {
-        const duration = await inspect(path);
-        next.push({ id: crypto.randomUUID(), path, duration, start: 0, end: duration });
+        const media = await inspect(path);
+        next.push({ id: crypto.randomUUID(), path, ...media, start: 0, end: media.duration });
       } catch (reason) { failures.push(filename(path) + ' — ' + String(reason)); }
     }
     if (next.length > clips.length) {
@@ -122,11 +157,22 @@ function App() {
     if (failures.length) throw new Error(failures.join('\n'));
   }
 
+  async function importMusic() {
+    const path = await open({ filters: [{ name: 'Audio', extensions: ['mp3', 'wav', 'aac', 'flac', 'ogg', 'm4a'] }] });
+    if (!path) return;
+    const media = await invoke<Media>('inspect_media', { path });
+    if (media.kind !== 'audio') throw new Error(t.audioOnly);
+    setPlaying(false);
+    preview.current?.pause();
+    setMusic({ path, volume: 0.3 });
+    setDirty(true);
+  }
+
   async function exportVideo() {
     const path = await save({ defaultPath: 'VideoCat.mp4', filters: [{ name: 'MP4', extensions: ['mp4'] }] });
     if (!path) return;
     setMessage(t.exporting);
-    await invoke('export_video', { path, clips });
+    await invoke('export_video', { path, clips, music: music ?? null });
     setMessage(t.success);
   }
 
@@ -169,7 +215,25 @@ function App() {
 
   function startPreview() {
     const player = preview.current;
-    if (!player || !clip) return;
+    if (!clip) return;
+    if (playing) {
+      player?.pause();
+      setPlaying(false);
+      return;
+    }
+    const audio = soundtrack.current;
+    if (audio) {
+      const offset = clips.slice(0, selected).reduce((total, item) => total + item.end - item.start, 0);
+      if (audio.readyState >= 1 && offset < audio.duration) {
+        audio.currentTime = offset;
+        void audio.play().catch(() => { setError(true); setMessage(t.unsupported); });
+      }
+    }
+    if (clip.kind === 'image') {
+      setPlaying(true);
+      return;
+    }
+    if (!player) return;
     player.currentTime = clip.start;
     setPlaying(true);
     void player.play().catch(() => setPlaying(false));
@@ -192,7 +256,8 @@ function App() {
       <button disabled={busy} onClick={() => void run(openProject)}>{t.open}</button>
       {active && <>
         <button disabled={busy} onClick={() => void run(saveProject)}>{t.save}</button>
-        <button disabled={busy} onClick={() => void run(importVideos)}>{t.imports}</button>
+        <button disabled={busy} onClick={() => void run(importMedia)}>{t.imports}</button>
+        <button disabled={busy} onClick={() => void run(importMusic)}>{t.music}</button>
         <button className="primary" disabled={busy || !clips.length} onClick={() => void run(exportVideo)}>{t.export}</button>
       </>}
     </nav>
@@ -200,9 +265,12 @@ function App() {
     {!active ? <section className="home">
       <img src={logo} alt="" /><h1>VideoCat</h1><p>{t.tagline}</p><small>{t.home}</small>
     </section> : <>
+      {music && <audio ref={soundtrack} preload="metadata" src={convertFileSrc(music.path)} />}
       <div className="workspace">
         <section className="preview">
-          {clip ? <video key={clip.id} ref={preview} controls src={convertFileSrc(clip.path)}
+          {clip?.kind === 'image' ? <img className="still" src={convertFileSrc(clip.path)} alt={filename(clip.path)}
+            onError={() => { setError(true); setMessage(t.unsupported); }}
+          /> : clip ? <video key={clip.id} ref={preview} controls src={convertFileSrc(clip.path)}
             onLoadedMetadata={event => {
               event.currentTarget.currentTime = clip.start;
               if (playing) void event.currentTarget.play().catch(() => setPlaying(false));
@@ -210,16 +278,32 @@ function App() {
             onTimeUpdate={event => {
               if (event.currentTarget.currentTime >= clip.end && !event.currentTarget.paused) advance();
             }}
+            onPause={event => {
+              const player = event.currentTarget;
+              if (!player.ended && player.currentTime < clip.end) setPlaying(false);
+            }}
             onEnded={advance}
             onError={() => { setError(true); setMessage(t.unsupported); }}
           /> : <p>{t.empty}</p>}
         </section>
         {clip && <aside>
           <h2>{t.inspector}</h2><p>{filename(clip.path)}</p>
-          <label>{t.start}<input disabled={busy} type="number" step="0.01" value={clip.start} onChange={event => trim('start', event.target.valueAsNumber)} /></label>
-          <label>{t.end}<input disabled={busy} type="number" step="0.01" value={clip.end} onChange={event => trim('end', event.target.valueAsNumber)} /></label>
-          <button disabled={busy} onClick={startPreview}>{t.sequence}</button>
-          <button disabled={busy} onClick={split}>{t.split}</button>
+          {clip.kind === 'image' ? <label>{t.duration}
+            <input disabled={busy} type="number" min="0.1" max="3600" step="0.1" key={clip.id}
+              defaultValue={clip.end} onBlur={event => {
+                const end = event.target.valueAsNumber;
+                if (Number.isFinite(end) && end >= 0.1 && end <= 3600) {
+                  update(clips.map((item, index) => index === selected ? { ...item, end } : item));
+                } else {
+                  event.target.value = String(clip.end);
+                }
+              }} />
+          </label> : <>
+            <label>{t.start}<input disabled={busy} type="number" step="0.01" value={clip.start} onChange={event => trim('start', event.target.valueAsNumber)} /></label>
+            <label>{t.end}<input disabled={busy} type="number" step="0.01" value={clip.end} onChange={event => trim('end', event.target.valueAsNumber)} /></label>
+            <button disabled={busy} onClick={split}>{t.split}</button>
+          </>}
+          <button disabled={busy} onClick={startPreview}>{playing ? t.stop : t.sequence}</button>
           <button disabled={busy || selected === 0} onClick={() => move(-1)}>{t.left}</button>
           <button disabled={busy || selected === clips.length - 1} onClick={() => move(1)}>{t.right}</button>
           <button disabled={busy} onClick={() => {
@@ -233,6 +317,15 @@ function App() {
         <div className="track">{clips.map((item, index) => <button key={item.id} aria-pressed={index === selected} disabled={busy} onClick={() => select(index)} title={filename(item.path)}>
           {filename(item.path)} <small>{(item.end - item.start).toFixed(2)} s</small>
         </button>)}</div>
+        {music && <div className="music-track">
+          <span>{filename(music.path)}</span>
+          <label>{t.musicVolume} <input disabled={busy} type="range" min="0" max="1" step="0.05" value={music.volume}
+            onChange={event => {
+              setMusic({ ...music, volume: event.target.valueAsNumber });
+              setDirty(true);
+            }} /></label>
+          <button disabled={busy} onClick={() => { setMusic(undefined); setDirty(true); }}>{t.remove}</button>
+        </div>}
       </section>
     </>}
   </main>;

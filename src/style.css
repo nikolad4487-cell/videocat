@@ -42,3 +42,6 @@ aside p { margin:0; color:var(--muted); }
 .track button { white-space:nowrap; }
 .message { padding:0.6rem 1.25rem; margin:0; white-space:pre-wrap; overflow-wrap:anywhere; }
 .error { color:#e75f67; }
+.still { display:block; width:100%; max-height:60vh; object-fit:contain; }
+.music-track { display:flex; flex-wrap:wrap; align-items:center; gap:0.75rem; border-top:1px solid var(--border); padding-top:0.65rem; }
+.music-track label { display:flex; align-items:center; gap:0.4rem; }

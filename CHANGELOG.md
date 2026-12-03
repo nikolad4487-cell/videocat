@@ -4,3 +4,5 @@
 
 - Tauri projekt, dvojezično sučelje, originalni znak i tri teme.
 - Početni slijed isječaka, projektne datoteke i FFmpeg MP4 izvoz.
+- Fotografije PNG, JPG i BMP u slijedu isječaka, s podesivim trajanjem i MP4 izvozom.
+- Jedna glazbena traka od početka projekta, s kontrolom glasnoće i spremanjem u projekt.
