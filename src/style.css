@@ -63,3 +63,6 @@ aside .title-fade-setting { display:flex; align-items:center; }
 .track button[draggable=true] { cursor:grab; }
 .track button[data-drop-side=before] { box-shadow:inset 4px 0 var(--accent); }
 .track button[data-drop-side=after] { box-shadow:inset -4px 0 var(--accent); }
+.track button { display:flex; flex:0 0 auto; align-items:center; gap:0.55rem; max-width:18rem; }
+.track-clip-details { min-width:0; overflow:hidden; text-overflow:ellipsis; }
+.track-thumbnail { width:72px; height:40px; flex:none; border-radius:0.25rem; object-fit:contain; pointer-events:none; }

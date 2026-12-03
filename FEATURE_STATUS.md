@@ -6,6 +6,7 @@
 | uvoz, FFprobe, reprodukcija, slijed videoisječaka | IMPLEMENTIRANO |
 | Pomicanje, skraćivanje, dijeljenje i uklanjanje isječaka | IMPLEMENTIRANO |
 | Povlačenje i dupliciranje isječaka na vremenskoj traci | IMPLEMENTIRANO |
+| Minijature fotografija i snimaka na vremenskoj traci | IMPLEMENTIRANO |
 | Spremanje i otvaranje .videocat | IMPLEMENTIRANO |
 | MP4 1080p sa zvukom isječaka | IMPLEMENTIRANO |
 | Omjeri 16:9, 9:16, 1:1 i HD/Full HD | IMPLEMENTIRANO |
@@ -17,7 +18,7 @@
 | Dodatni prijelazi i napredne animacije | PLANIRANO |
 | Lokalne kopije nespremljenih projekata i njihov oporavak | IMPLEMENTIRANO |
 | Ponovno povezivanje premještenih medija pri otvaranju i oporavku | IMPLEMENTIRANO |
-| Nedavni projekti i minijature | PLANIRANO |
+| Nedavni projekti i njihove minijature | PLANIRANO |
 | Poništavanje, ponavljanje i do 100 izmjena po sesiji | IMPLEMENTIRANO |
 | Napredna vremenska traka i višeslojna kompozicija | PLANIRANO |
 | Lyrics Video Editor, efekti, predlošci, titlovi i lokalni AI | PLANIRANO |

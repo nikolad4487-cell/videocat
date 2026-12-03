@@ -76,6 +76,27 @@ async fn inspect_media(app: AppHandle, path: String) -> Result<Media, String> {
     }).await.map_err(|error| error.to_string())?
 }
 
+#[tauri::command]
+async fn read_thumbnail(app: AppHandle, path: String) -> Result<Vec<u8>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        if !app.asset_protocol_scope().is_allowed(&path) {
+            return Err("Thumbnail source has not been opened".into());
+        }
+        let file = fs::canonicalize(&path).map_err(|error| error.to_string())?;
+        let output = result(command(&app, "ffmpeg")
+            .args(["-nostdin", "-v", "error", "-protocol_whitelist", "file"])
+            .arg("-i").arg(file)
+            .args(["-map", "0:V:0", "-an", "-frames:v", "1",
+                "-vf", "scale=144:80:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=144:80:(ow-iw)/2:(oh-ih)/2,setsar=1",
+                "-c:v", "mjpeg", "-threads", "1", "-f", "image2pipe", "pipe:1"])
+            .output())?;
+        if output.stdout.is_empty() || output.stdout.len() > 32768 {
+            return Err("Thumbnail image is empty or too large".into());
+        }
+        Ok(output.stdout)
+    }).await.map_err(|error| error.to_string())?
+}
+
 fn project_path(path: &str) -> Result<&Path, String> {
     let path = Path::new(path);
     if path.extension().and_then(|extension| extension.to_str()) != Some("videocat") {
@@ -359,7 +380,7 @@ fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(ExportState::default())
-        .invoke_handler(tauri::generate_handler![inspect_media, read_project, save_project, export_video, cancel_export])
+        .invoke_handler(tauri::generate_handler![inspect_media, read_thumbnail, read_project, save_project, export_video, cancel_export])
         .run(tauri::generate_context!())
         .expect("VideoCat failed to start");
 }

@@ -7,6 +7,7 @@ import { readDrafts, removeDraft, writeDraft, type Draft } from './recovery';
 import { createMediaResolver, missingMedia, RelinkCancelled } from './relink';
 import { aspectRatios, defaultFormat, dimensions, parseFormat, type VideoFormat } from './video-format';
 import { duplicateClip, moveClip, type DropSide } from './timeline';
+import { useThumbnails } from './thumbnails';
 import logo from './logo.svg';
 import './style.css';
 
@@ -30,6 +31,7 @@ function App() {
   const [savedProject, setSavedProject] = useState(history.current);
   const { clips, music, format = defaultFormat } = history.current;
   const { width, height } = dimensions(format);
+  const thumbnails = useThumbnails(clips);
   const dirty = savedProject !== history.current;
   const draggingClip = useRef<string | null>(null);
   const [dropTarget, setDropTarget] = useState<{ id: string; side: DropSide }>();
@@ -623,7 +625,8 @@ function App() {
             reorder(source, item.id, side);
           }}
           onDragEnd={endDrag}>
-          {filename(item.path)} <small>{(item.end - item.start).toFixed(2)} s</small>
+          {thumbnails[item.path] && <img className="track-thumbnail" src={thumbnails[item.path]} alt="" draggable={false} />}
+          <span className="track-clip-details">{filename(item.path)} <small>{(item.end - item.start).toFixed(2)} s</small></span>
         </button>)}</div>
         {music && <div className="music-track">
           <span>{filename(music.path)}</span>

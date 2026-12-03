@@ -46,3 +46,5 @@ Ako je izvorni medij premješten, pri otvaranju ili oporavku projekta VideoCat n
 Odaberi **Omjer** 16:9, 9:16 ili 1:1 i **Kvalitetu** HD ili Full HD. Dimenzije izlaza prikazane su uz odabir. Pregled i MP4 smještaju cijelu snimku unutar kadra. Postavke se spremaju u projekt. Raniji projekti otvaraju se u 16:9 Full HD.
 
 Za promjenu redoslijeda povuci isječak na lijevu ili desnu polovicu drugog isječka. Oznaka na njegovu rubu pokazuje mjesto umetanja. Gumbi za pomicanje lijevo i desno rade istu vrstu izmjene. **Dupliciraj isječak** ili Ctrl+D umeće kopiju iza odabranog isječka. Obje radnje možeš poništiti i ponoviti.
+
+Vremenska traka uz naziv isječka prikazuje minijaturu njegove izvorne snimke ili fotografije. Izrada se odvija u pozadini, a isječci iz istog izvora koriste istu minijaturu tijekom sesije.
