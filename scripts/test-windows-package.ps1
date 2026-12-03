@@ -32,3 +32,20 @@ try {
 } finally {
     $env:PATH = $previousPath
 }
+
+$desktop = Start-Process $app -WorkingDirectory $installDir -PassThru
+try {
+    $deadline = (Get-Date).AddSeconds(30)
+    do {
+        Start-Sleep -Milliseconds 250
+        $desktop.Refresh()
+        if ($desktop.HasExited) { throw "Installed VideoCat closed at startup with code $($desktop.ExitCode)." }
+    } while ($desktop.MainWindowHandle -eq [IntPtr]::Zero -and (Get-Date) -lt $deadline)
+    if ($desktop.MainWindowHandle -eq [IntPtr]::Zero) { throw 'Installed VideoCat did not open a window.' }
+} finally {
+    if (!$desktop.HasExited) { Stop-Process -Id $desktop.Id }
+}
+
+$env:VIDEOCAT_TEST_RESOURCE_DIR = $installDir
+cargo test --manifest-path (Join-Path $PSScriptRoot '../src-tauri/Cargo.toml') installed_media_round_trip -- --ignored --nocapture
+if ($LASTEXITCODE -ne 0) { throw 'Installed media tools failed the project round-trip test.' }

@@ -1,6 +1,6 @@
 {
   "productName": "VideoCat",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "identifier": "online.formapoint.videocat",
   "build": {"beforeDevCommand":"npm run dev","devUrl":"http://localhost:5173","beforeBuildCommand":"npm run build","frontendDist":"../dist"},
   "app": {

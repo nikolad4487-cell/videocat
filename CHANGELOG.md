@@ -1,5 +1,10 @@
 # Promjene
 
+## 0.1.2 – u razvoju
+
+- Provjera pokretanja instalirane aplikacije te spremanja i izvoza stvarnog projekta na Windowsu.
+- Sigurnije zapisivanje projekta u jedinstvenu privremenu datoteku prije zamjene.
+
 ## 0.1.1 – u razvoju
 
 - Lokalne kopije nespremljenih projekata i oporavak s početnog zaslona.

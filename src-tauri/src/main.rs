@@ -2,7 +2,7 @@
 
 use std::{
     fs,
-    io::{Read, Seek, SeekFrom},
+    io::{Read, Seek, SeekFrom, Write},
     path::{Path, PathBuf},
     process::{Command, Output, Stdio},
     sync::{atomic::{AtomicU8, Ordering}, Arc, Mutex},
@@ -12,9 +12,9 @@ use std::{
 use serde::{Deserialize, Serialize};
 use tauri::{ipc::Channel, AppHandle, Manager, State};
 
-fn command(app: &AppHandle, tool: &str) -> Command {
+fn command(resources: Option<&Path>, tool: &str) -> Command {
     let executable = if cfg!(windows) { format!("{tool}.exe") } else { tool.into() };
-    let bundled = app.path().resource_dir().ok().map(|dir| dir.join("media-tools").join(&executable));
+    let bundled = resources.map(|dir| dir.join("media-tools").join(&executable));
     let mut command = Command::new(bundled.filter(|path| path.is_file()).unwrap_or_else(|| PathBuf::from(executable)));
     #[cfg(windows)]
     {
@@ -39,8 +39,8 @@ struct Media {
     kind: &'static str,
 }
 
-fn probe(app: &AppHandle, file: &Path) -> Result<(Media, bool), String> {
-    let output = result(command(app, "ffprobe")
+fn probe(resources: Option<&Path>, file: &Path) -> Result<(Media, bool), String> {
+    let output = result(command(resources, "ffprobe")
         .args(["-v", "error", "-protocol_whitelist", "file", "-show_format", "-show_streams", "-of", "json"])
         .arg(file).output())?;
     let value: serde_json::Value = serde_json::from_slice(&output.stdout).map_err(|error| error.to_string())?;
@@ -70,7 +70,7 @@ async fn inspect_media(app: AppHandle, path: String) -> Result<Media, String> {
                 error.to_string()
             }
         })?;
-        let (media, _) = probe(&app, &file)?;
+        let (media, _) = probe(app.path().resource_dir().ok().as_deref(), &file)?;
         app.asset_protocol_scope().allow_file(&path).map_err(|error| error.to_string())?;
         Ok(media)
     }).await.map_err(|error| error.to_string())?
@@ -83,7 +83,7 @@ async fn read_thumbnail(app: AppHandle, path: String) -> Result<Vec<u8>, String>
             return Err("Thumbnail source has not been opened".into());
         }
         let file = fs::canonicalize(&path).map_err(|error| error.to_string())?;
-        let output = result(command(&app, "ffmpeg")
+        let output = result(command(app.path().resource_dir().ok().as_deref(), "ffmpeg")
             .args(["-nostdin", "-v", "error", "-protocol_whitelist", "file"])
             .arg("-i").arg(file)
             .args(["-map", "0:V:0", "-an", "-frames:v", "1",
@@ -117,9 +117,12 @@ fn read_project(path: String) -> Result<String, String> {
 #[tauri::command]
 fn save_project(path: String, data: String) -> Result<(), String> {
     let path = project_path(&path)?;
-    let temp = path.with_extension("videocat.tmp");
-    fs::write(&temp, data).map_err(|error| error.to_string())?;
-    fs::rename(&temp, path).map_err(|error| error.to_string())
+    let parent = path.parent().filter(|directory| !directory.as_os_str().is_empty()).unwrap_or_else(|| Path::new("."));
+    let mut temp = tempfile::NamedTempFile::new_in(parent).map_err(|error| error.to_string())?;
+    temp.write_all(data.as_bytes()).map_err(|error| error.to_string())?;
+    temp.as_file().sync_all().map_err(|error| error.to_string())?;
+    temp.persist(path).map_err(|error| error.to_string())?;
+    Ok(())
 }
 
 #[derive(Clone, Copy, Deserialize)]
@@ -265,7 +268,8 @@ async fn export_video(
     progress: Channel<ExportProgress>,
     format: VideoFormat,
 ) -> Result<bool, String> {
-    let (width, height) = format.dimensions()?;
+    let dimensions = format.dimensions()?;
+    let resources = app.path().resource_dir().ok();
     let job = Arc::new(AtomicU8::new(EXPORT_RUNNING));
     {
         let mut active = state.0.lock().map_err(|error| error.to_string())?;
@@ -280,91 +284,7 @@ async fn export_video(
         let report = |stage, completed| {
             let _ = progress.send(ExportProgress { stage, completed, total });
         };
-        report("encoding", 0);
-        if clips.is_empty() || clips.len() > 100 || Path::new(&path).extension().and_then(|ext| ext.to_str()) != Some("mp4") {
-            return Err("Select 1–100 clips and an MP4 destination".into());
-        }
-        let destination = PathBuf::from(path);
-        let parent = destination.parent().ok_or("Invalid output path")?.canonicalize().map_err(|error| error.to_string())?;
-        let destination = parent.join(destination.file_name().ok_or("Invalid output filename")?);
-        for clip in &clips {
-            if fs::canonicalize(&clip.path).ok().as_ref() == Some(&destination) {
-                return Err("Select an output different from the source".into());
-            }
-        }
-        let soundtrack = if let Some(music) = music {
-            let input = fs::canonicalize(music.path).map_err(|error| error.to_string())?;
-            if input == destination || !music.volume.is_finite() || !(0.0..=1.0).contains(&music.volume) {
-                return Err("Invalid soundtrack or volume".into());
-            }
-            if probe(&app, &input)?.0.kind != "audio" {
-                return Err("The soundtrack must be an audio file".into());
-            }
-            Some((input, music.volume))
-        } else {
-            None
-        };
-        let temp = tempfile::Builder::new().prefix("videocat-").tempdir_in(parent).map_err(|error| error.to_string())?;
-        let mut list = String::new();
-        for (index, clip) in clips.iter().enumerate() {
-            if worker_job.load(Ordering::SeqCst) == EXPORT_CANCELLED {
-                return Err("Export cancelled".into());
-            }
-            if !clip.start.is_finite() || !clip.end.is_finite() || clip.start < 0.0 || clip.end <= clip.start {
-                return Err("Invalid trim range".into());
-            }
-            let input = fs::canonicalize(&clip.path).map_err(|error| error.to_string())?;
-            let segment = format!("segment-{index}.mp4");
-            let (media, has_audio) = probe(&app, &input)?;
-            let mut encoder = command(&app, "ffmpeg");
-            encoder.current_dir(temp.path()).args(["-nostdin", "-v", "error", "-protocol_whitelist", "file"]);
-            match media.kind {
-                "image" if clip.start == 0.0 && clip.end <= 3600.0 => {
-                    encoder.args(["-f", "image2", "-pattern_type", "none", "-loop", "1", "-framerate", "30"]);
-                }
-                "video" if clip.end <= media.duration + 0.001 => {
-                    encoder.arg("-ss").arg(clip.start.to_string());
-                }
-                _ => return Err("Invalid media or clip duration".into()),
-            }
-            let audio_stream = if has_audio { "0:a:0" } else { "1:a:0" };
-            let mut filter = clip_filter(clip.title.as_ref(), temp.path(), width, height)?;
-            let duration = clip.end - clip.start;
-            let fade_duration = (duration / 2.0).min(0.3);
-            if index > 0 && clips[index - 1].dip_after {
-                filter.push_str(&format!(",fade=t=in:st=0:d={fade_duration:.6}"));
-            }
-            if clip.dip_after && index + 1 < clips.len() {
-                let fade_start = (duration - fade_duration - 1.0 / 30.0).max(0.0);
-                filter.push_str(&format!(",fade=t=out:st={fade_start:.6}:d={fade_duration:.6}"));
-            }
-            run_encoder(encoder.arg("-i").arg(input)
-                .args(["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo"])
-                .arg("-t").arg((clip.end - clip.start).to_string())
-                .args(["-map","0:v:0","-map",audio_stream,"-af","apad","-c:a","aac","-ac","2","-ar","48000","-vf",&filter, "-c:v","libx264","-preset","veryfast","-pix_fmt","yuv420p"])
-                .arg(&segment), &worker_job)?;
-            report("encoding", index + 1);
-            list.push_str(&format!("file '{segment}'\n"));
-        }
-        fs::write(temp.path().join("segments.txt"), list).map_err(|error| error.to_string())?;
-        report("joining", total);
-        run_encoder(command(&app, "ffmpeg").current_dir(temp.path())
-            .args(["-nostdin","-v","error","-f","concat","-i","segments.txt","-c","copy","-movflags","+faststart","sequence.mp4"]), &worker_job)?;
-        let output = if let Some((track, volume)) = soundtrack {
-            let filter = format!("[1:a:0]volume={volume}[music];[0:a:0][music]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.95:level=0:latency=1[audio]");
-            report("mixing", total);
-            run_encoder(command(&app, "ffmpeg").current_dir(temp.path())
-                .args(["-nostdin", "-v", "error", "-i", "sequence.mp4", "-protocol_whitelist", "file", "-i"])
-                .arg(track)
-                .args(["-filter_complex", &filter, "-map", "0:v:0", "-map", "[audio]", "-c:v", "copy", "-c:a", "aac", "-movflags", "+faststart", "output.mp4"]), &worker_job)?;
-            "output.mp4"
-        } else {
-            "sequence.mp4"
-        };
-        worker_job.compare_exchange(EXPORT_RUNNING, EXPORT_PUBLISHING, Ordering::SeqCst, Ordering::SeqCst)
-            .map_err(|_| "Export cancelled".to_owned())?;
-        report("publishing", total);
-        fs::rename(temp.path().join(output), destination).map_err(|error| error.to_string())
+        render_project(resources.as_deref(), &clips, music, &path, dimensions, &worker_job, report)
     }).await;
     let cancelled = {
         let mut active = state.0.lock().map_err(|error| error.to_string())?;
@@ -374,6 +294,103 @@ async fn export_video(
     };
     let result = result.map_err(|error| error.to_string())?;
     if cancelled { Ok(false) } else { result.map(|()| true) }
+}
+
+fn render_project(
+    resources: Option<&Path>,
+    clips: &[Clip],
+    music: Option<Music>,
+    path: &str,
+    (width, height): (u32, u32),
+    job: &AtomicU8,
+    mut report: impl FnMut(&'static str, usize),
+) -> Result<(), String> {
+    let total = clips.len();
+    report("encoding", 0);
+    if clips.is_empty() || clips.len() > 100 || Path::new(path).extension().and_then(|ext| ext.to_str()) != Some("mp4") {
+        return Err("Select 1–100 clips and an MP4 destination".into());
+    }
+    let destination = PathBuf::from(path);
+    let parent = destination.parent().ok_or("Invalid output path")?.canonicalize().map_err(|error| error.to_string())?;
+    let destination = parent.join(destination.file_name().ok_or("Invalid output filename")?);
+    for clip in clips {
+        if fs::canonicalize(&clip.path).ok().as_ref() == Some(&destination) {
+            return Err("Select an output different from the source".into());
+        }
+    }
+    let soundtrack = if let Some(music) = music {
+        let input = fs::canonicalize(music.path).map_err(|error| error.to_string())?;
+        if input == destination || !music.volume.is_finite() || !(0.0..=1.0).contains(&music.volume) {
+            return Err("Invalid soundtrack or volume".into());
+        }
+        if probe(resources, &input)?.0.kind != "audio" {
+            return Err("The soundtrack must be an audio file".into());
+        }
+        Some((input, music.volume))
+    } else {
+        None
+    };
+    let temp = tempfile::Builder::new().prefix("videocat-").tempdir_in(parent).map_err(|error| error.to_string())?;
+    let mut list = String::new();
+    for (index, clip) in clips.iter().enumerate() {
+        if job.load(Ordering::SeqCst) == EXPORT_CANCELLED {
+            return Err("Export cancelled".into());
+        }
+        if !clip.start.is_finite() || !clip.end.is_finite() || clip.start < 0.0 || clip.end <= clip.start {
+            return Err("Invalid trim range".into());
+        }
+        let input = fs::canonicalize(&clip.path).map_err(|error| error.to_string())?;
+        let segment = format!("segment-{index}.mp4");
+        let (media, has_audio) = probe(resources, &input)?;
+        let mut encoder = command(resources, "ffmpeg");
+        encoder.current_dir(temp.path()).args(["-nostdin", "-v", "error", "-protocol_whitelist", "file"]);
+        match media.kind {
+            "image" if clip.start == 0.0 && clip.end <= 3600.0 => {
+                encoder.args(["-f", "image2", "-pattern_type", "none", "-loop", "1", "-framerate", "30"]);
+            }
+            "video" if clip.end <= media.duration + 0.001 => {
+                encoder.arg("-ss").arg(clip.start.to_string());
+            }
+            _ => return Err("Invalid media or clip duration".into()),
+        }
+        let audio_stream = if has_audio { "0:a:0" } else { "1:a:0" };
+        let mut filter = clip_filter(clip.title.as_ref(), temp.path(), width, height)?;
+        let duration = clip.end - clip.start;
+        let fade_duration = (duration / 2.0).min(0.3);
+        if index > 0 && clips[index - 1].dip_after {
+            filter.push_str(&format!(",fade=t=in:st=0:d={fade_duration:.6}"));
+        }
+        if clip.dip_after && index + 1 < clips.len() {
+            let fade_start = (duration - fade_duration - 1.0 / 30.0).max(0.0);
+            filter.push_str(&format!(",fade=t=out:st={fade_start:.6}:d={fade_duration:.6}"));
+        }
+        run_encoder(encoder.arg("-i").arg(input)
+            .args(["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo"])
+            .arg("-t").arg((clip.end - clip.start).to_string())
+            .args(["-map","0:v:0","-map",audio_stream,"-af","apad","-c:a","aac","-ac","2","-ar","48000","-vf",&filter, "-c:v","libx264","-preset","veryfast","-pix_fmt","yuv420p"])
+            .arg(&segment), job)?;
+        report("encoding", index + 1);
+        list.push_str(&format!("file '{segment}'\n"));
+    }
+    fs::write(temp.path().join("segments.txt"), list).map_err(|error| error.to_string())?;
+    report("joining", total);
+    run_encoder(command(resources, "ffmpeg").current_dir(temp.path())
+        .args(["-nostdin","-v","error","-f","concat","-i","segments.txt","-c","copy","-movflags","+faststart","sequence.mp4"]), job)?;
+    let output = if let Some((track, volume)) = soundtrack {
+        let filter = format!("[1:a:0]volume={volume}[music];[0:a:0][music]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.95:level=0:latency=1[audio]");
+        report("mixing", total);
+        run_encoder(command(resources, "ffmpeg").current_dir(temp.path())
+            .args(["-nostdin", "-v", "error", "-i", "sequence.mp4", "-protocol_whitelist", "file", "-i"])
+            .arg(track)
+            .args(["-filter_complex", &filter, "-map", "0:v:0", "-map", "[audio]", "-c:v", "copy", "-c:a", "aac", "-movflags", "+faststart", "output.mp4"]), job)?;
+        "output.mp4"
+    } else {
+        "sequence.mp4"
+    };
+    job.compare_exchange(EXPORT_RUNNING, EXPORT_PUBLISHING, Ordering::SeqCst, Ordering::SeqCst)
+        .map_err(|_| "Export cancelled".to_owned())?;
+    report("publishing", total);
+    fs::rename(temp.path().join(output), destination).map_err(|error| error.to_string())
 }
 
 fn main() {
@@ -412,4 +429,66 @@ mod tests {
         let error = run_encoder(&mut command, &job).unwrap_err();
         assert!(error.contains("videocat-unknown-option"), "{error}");
     }
+
+    #[test]
+    #[ignore = "requires installed FFmpeg and FFprobe; see Windows CI"]
+    fn installed_media_round_trip() {
+        let resources = PathBuf::from(std::env::var_os("VIDEOCAT_TEST_RESOURCE_DIR").expect("installed resources"));
+        let resources = Some(resources.as_path());
+        let temp = tempfile::tempdir().unwrap();
+        let video = temp.path().join("snimka č 1.mp4");
+        let photo = temp.path().join("slika ž.png");
+        let music = temp.path().join("glazba š.wav");
+        let project_file = temp.path().join("projekt ć.videocat").to_str().unwrap().to_owned();
+        let output = temp.path().join("izvoz đ.mp4");
+
+        result(command(resources, "ffmpeg")
+            .args(["-nostdin", "-v", "error", "-f", "lavfi", "-i", "testsrc2=s=320x240:r=30",
+                "-f", "lavfi", "-i", "sine=frequency=440", "-t", "1", "-c:v", "libx264", "-c:a", "aac"])
+            .arg(&video).output()).unwrap();
+        result(command(resources, "ffmpeg")
+            .args(["-nostdin", "-v", "error", "-f", "lavfi", "-i", "color=red:s=240x320",
+                "-frames:v", "1", "-threads", "1", "-update", "1"])
+            .arg(&photo).output()).unwrap();
+        result(command(resources, "ffmpeg")
+            .args(["-nostdin", "-v", "error", "-f", "lavfi", "-i", "sine=frequency=880", "-t", "2"])
+            .arg(&music).output()).unwrap();
+
+        let project = serde_json::json!({
+            "version": 1,
+            "format": {"ratio": "9:16", "resolution": 720},
+            "clips": [
+                {"path": video, "start": 0.1, "end": 0.6, "title": {"text": "Č ć ž š đ", "fade": true}, "dipAfter": true},
+                {"path": photo, "start": 0, "end": 0.5}
+            ],
+            "music": {"path": music, "volume": 0.3}
+        });
+        save_project(project_file.clone(), "{}".into()).unwrap();
+        save_project(project_file.clone(), project.to_string()).unwrap();
+        let restored: serde_json::Value = serde_json::from_str(&read_project(project_file).unwrap()).unwrap();
+        assert_eq!(restored, project);
+        let clips: Vec<Clip> = serde_json::from_value(restored["clips"].clone()).unwrap();
+        let music: Music = serde_json::from_value(restored["music"].clone()).unwrap();
+        let format: VideoFormat = serde_json::from_value(restored["format"].clone()).unwrap();
+        let mut stages = Vec::new();
+        render_project(resources, &clips, Some(music), output.to_str().unwrap(), format.dimensions().unwrap(),
+            &AtomicU8::new(EXPORT_RUNNING), |stage, count| stages.push((stage, count))).unwrap();
+        assert_eq!(stages, [("encoding", 0), ("encoding", 1), ("encoding", 2),
+            ("joining", 2), ("mixing", 2), ("publishing", 2)]);
+
+        let metadata = result(command(resources, "ffprobe")
+            .args(["-v", "error", "-show_entries", "stream=codec_name,width,height:format=duration", "-of", "json"])
+            .arg(&output).output()).unwrap();
+        let metadata: serde_json::Value = serde_json::from_slice(&metadata.stdout).unwrap();
+        let streams = metadata["streams"].as_array().unwrap();
+        assert!(streams.iter().any(|stream| stream["codec_name"] == "h264" && stream["width"] == 720 && stream["height"] == 1280));
+        assert!(streams.iter().any(|stream| stream["codec_name"] == "aac"));
+        let duration: f64 = metadata["format"]["duration"].as_str().unwrap().parse().unwrap();
+        assert!((0.95..1.15).contains(&duration), "Unexpected duration: {duration}");
+        let bytes = fs::read(&output).unwrap();
+        assert_eq!(render_project(resources, &clips, None, output.to_str().unwrap(), (720, 1280),
+            &AtomicU8::new(EXPORT_CANCELLED), |_, _| {}).unwrap_err(), "Export cancelled");
+        assert_eq!(fs::read(output).unwrap(), bytes);
+    }
+
 }
