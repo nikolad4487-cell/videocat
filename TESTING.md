@@ -7,3 +7,4 @@
 - Zasebna FFmpeg provjera pomiješala je zvuk snimke i dužu glazbenu datoteku u izlazni MP4 s H.264 slikom i AAC zvukom. Slika je ostala na 1,00 s, a AAC zapis je trajao približno 1,02 s.
 - FFmpeg provjera naslova s hrvatskim slovima, postotkom i dvotočkom potvrdila je crni prvi kadar i vidljiv naslov nakon 0,5 s.
 - FFmpeg provjera prijelaza spojila je dva isječka od jedne sekunde. Analiza kadrova potvrdila je zatamnjenje, dva crna kadra na spoju, postupni povratak svjetline, ukupno 60 kadrova i trajanje od dvije sekunde.
+- Provjera povijesti u Node.js potvrdila je grupiranje unosa, poništavanje, ponavljanje, odbacivanje grane nakon nove izmjene i granicu od 100 koraka. TypeScript i Vite izgradnja prolaze.
