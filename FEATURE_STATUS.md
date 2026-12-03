@@ -7,6 +7,7 @@
 | Pomicanje, skraćivanje, dijeljenje i uklanjanje isječaka | IMPLEMENTIRANO |
 | Spremanje i otvaranje .videocat | IMPLEMENTIRANO |
 | MP4 1080p sa zvukom isječaka | IMPLEMENTIRANO |
+| Omjeri 16:9, 9:16, 1:1 i HD/Full HD | IMPLEMENTIRANO |
 | Napredak i otkazivanje MP4 izvoza | IMPLEMENTIRANO |
 | Windows desktop pokretanje, NSIS i MSI | U IZRADI |
 | Fotografije PNG, JPG, BMP i jedna glazbena traka s glasnoćom | IMPLEMENTIRANO |

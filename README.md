@@ -42,3 +42,5 @@ Za ručno ažuriranje zatvori VideoCat i pokreni noviji instalacijski paket iste
 MP4 izvoz prikazuje broj dovršenih isječaka, spajanje i eventualno miješanje glazbe. **Otkaži izvoz** zaustavlja FFmpeg i uklanja privremene datoteke. Završno spremanje gotovog MP4-a obavlja se u jednom koraku.
 
 Ako je izvorni medij premješten, pri otvaranju ili oporavku projekta VideoCat nudi odabir nove lokacije. Ponovno upotrijebljeni isječci iz iste datoteke koriste taj odabir. Spremi projekt da zadržiš nove putanje.
+
+Odaberi **Omjer** 16:9, 9:16 ili 1:1 i **Kvalitetu** HD ili Full HD. Dimenzije izlaza prikazane su uz odabir. Pregled i MP4 smještaju cijelu snimku unutar kadra. Postavke se spremaju u projekt. Raniji projekti otvaraju se u 16:9 Full HD.

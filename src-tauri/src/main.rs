@@ -101,7 +101,36 @@ fn save_project(path: String, data: String) -> Result<(), String> {
     fs::rename(&temp, path).map_err(|error| error.to_string())
 }
 
-const FRAME_FILTER: &str = "scale=1920:1080:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=1920:1080:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30";
+#[derive(Clone, Copy, Deserialize)]
+enum AspectRatio {
+    #[serde(rename = "16:9")]
+    Landscape,
+    #[serde(rename = "9:16")]
+    Portrait,
+    #[serde(rename = "1:1")]
+    Square,
+}
+
+#[derive(Deserialize)]
+struct VideoFormat {
+    ratio: AspectRatio,
+    resolution: u32,
+}
+
+impl VideoFormat {
+    fn dimensions(&self) -> Result<(u32, u32), String> {
+        let short = self.resolution;
+        if !matches!(short, 720 | 1080) {
+            return Err("Select HD or Full HD export quality".into());
+        }
+        let long = short * 16 / 9;
+        Ok(match self.ratio {
+            AspectRatio::Landscape => (long, short),
+            AspectRatio::Portrait => (short, long),
+            AspectRatio::Square => (short, short),
+        })
+    }
+}
 
 #[derive(Deserialize)]
 struct Title {
@@ -109,9 +138,10 @@ struct Title {
     fade: bool,
 }
 
-fn clip_filter(title: Option<&Title>, directory: &Path) -> Result<String, String> {
+fn clip_filter(title: Option<&Title>, directory: &Path, width: u32, height: u32) -> Result<String, String> {
+    let frame = format!("scale={width}:{height}:force_original_aspect_ratio=decrease:force_divisible_by=2,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30");
     let Some(title) = title.filter(|title| !title.text.trim().is_empty()) else {
-        return Ok(FRAME_FILTER.into());
+        return Ok(frame);
     };
     if title.text.chars().count() > 60 || title.text.chars().any(char::is_control) {
         return Err("The title must be a single line of up to 60 characters".into());
@@ -128,7 +158,9 @@ fn clip_filter(title: Option<&Title>, directory: &Path) -> Result<String, String
     }
     fs::write(directory.join("title.txt"), title.text.trim()).map_err(|error| error.to_string())?;
     let opacity = if title.fade { ":alpha='min(1,t/0.4)'" } else { "" };
-    Ok(format!("{FRAME_FILTER},drawtext=fontfile=title-font.ttf:textfile=title.txt:expansion=none:fontsize=44:fontcolor=white:borderw=3:bordercolor=black:x=(w-text_w)/2:y=h*0.08{opacity}"))
+    let font_size = (width * 44 + 960) / 1920;
+    let border = ((width * 3 + 960) / 1920).max(1);
+    Ok(format!("{frame},drawtext=fontfile=title-font.ttf:textfile=title.txt:expansion=none:fontsize={font_size}:fontcolor=white:borderw={border}:bordercolor=black:x=(w-text_w)/2:y=h*0.08{opacity}"))
 }
 
 #[derive(Deserialize)]
@@ -210,7 +242,9 @@ async fn export_video(
     music: Option<Music>,
     path: String,
     progress: Channel<ExportProgress>,
+    format: VideoFormat,
 ) -> Result<bool, String> {
+    let (width, height) = format.dimensions()?;
     let job = Arc::new(AtomicU8::new(EXPORT_RUNNING));
     {
         let mut active = state.0.lock().map_err(|error| error.to_string())?;
@@ -273,7 +307,7 @@ async fn export_video(
                 _ => return Err("Invalid media or clip duration".into()),
             }
             let audio_stream = if has_audio { "0:a:0" } else { "1:a:0" };
-            let mut filter = clip_filter(clip.title.as_ref(), temp.path())?;
+            let mut filter = clip_filter(clip.title.as_ref(), temp.path(), width, height)?;
             let duration = clip.end - clip.start;
             let fade_duration = (duration / 2.0).min(0.3);
             if index > 0 && clips[index - 1].dip_after {
@@ -333,6 +367,14 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn validates_export_dimensions() {
+        assert_eq!(VideoFormat { ratio: AspectRatio::Landscape, resolution: 720 }.dimensions().unwrap(), (1280, 720));
+        assert_eq!(VideoFormat { ratio: AspectRatio::Portrait, resolution: 1080 }.dimensions().unwrap(), (1080, 1920));
+        assert_eq!(VideoFormat { ratio: AspectRatio::Square, resolution: 1080 }.dimensions().unwrap(), (1080, 1080));
+        assert!(VideoFormat { ratio: AspectRatio::Portrait, resolution: 721 }.dimensions().is_err());
+    }
 
     #[test]
     fn cancelled_job_does_not_start_a_process() {
