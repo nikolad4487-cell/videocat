@@ -4,6 +4,7 @@ import { Channel, convertFileSrc, invoke } from '@tauri-apps/api/core';
 import { open, save } from '@tauri-apps/plugin-dialog';
 import { createHistory, record, redo, undo } from './history';
 import { readDrafts, removeDraft, writeDraft, type Draft } from './recovery';
+import { createMediaResolver, missingMedia, RelinkCancelled } from './relink';
 import logo from './logo.svg';
 import './style.css';
 
@@ -15,8 +16,8 @@ type ExportProgress = { stage: "encoding" | "joining" | "mixing" | "publishing";
 type Media = { duration: number; kind: 'video' | 'audio' | 'image' };
 const filename = (path: string) => path.split(/[/\\]/).pop() || path;
 const strings = {
-  hr: { tagline: 'Stvaraj bez ograničenja', create: 'Novi projekt', open: 'Otvori projekt', save: 'Spremi projekt', undo: 'Poništi', redo: 'Ponovi', imports: 'Uvezi medije', export: 'Izvezi MP4', exporting: 'Priprema izvoza…', encoding: 'Obrađeni isječci', joining: 'Spajanje isječaka…', mixing: 'Miješanje glazbe…', publishing: 'Spremanje MP4 datoteke…', cancelExport: 'Otkaži izvoz', cancelling: 'Otkazivanje izvoza…', cancelled: 'Izvoz je otkazan.', success: 'MP4 je spremljen.', timeline: 'Vremenska traka', empty: 'Uvezi videozapis ili fotografiju za početak.', inspector: 'Odabrani isječak', title: 'Naslov (do 60 znakova)', fade: 'Postupno pojavljivanje', dip: 'Prijelaz kroz crno do sljedećeg isječka', music: 'Dodaj glazbu', musicVolume: 'Glasnoća glazbe', audioOnly: 'Odaberi zvučnu datoteku.', duration: 'Trajanje fotografije (s)', stop: 'Zaustavi pregled', start: 'Početak (s)', end: 'Kraj (s)', left: 'Pomakni lijevo', right: 'Pomakni desno', remove: 'Ukloni', split: 'Podijeli na pokazivaču', light: 'Svijetla', dark: 'Tamna', system: 'Sistemska', sequence: 'Reproduciraj od odabira', saved: 'Projekt je spremljen.', confirm: 'Odbaciti nespremljene promjene?', drafts: 'Projekti za oporavak', recover: 'Oporavi projekt', discard: 'Odbaci kopiju', confirmDiscard: 'Odbaciti ovu kopiju za oporavak?', untitled: 'Projekt bez naziva', recoveryError: 'Kopiju za oporavak nije bilo moguće zapisati. Spremi projekt ručno.', unsupported: 'Pregled ili uvoz ovog medija nije dostupan.', invalid: 'Projekt ima neispravne podatke.', home: 'Odaberi novi projekt ili otvori spremljeni projekt.' },
-  en: { tagline: 'Create without limits', create: 'New project', open: 'Open project', save: 'Save project', undo: 'Undo', redo: 'Redo', imports: 'Import media', export: 'Export MP4', exporting: 'Preparing export…', encoding: 'Clips processed', joining: 'Joining clips…', mixing: 'Mixing music…', publishing: 'Saving the MP4 file…', cancelExport: 'Cancel export', cancelling: 'Cancelling export…', cancelled: 'Export cancelled.', success: 'MP4 saved.', timeline: 'Timeline', empty: 'Import a video or photo to start.', inspector: 'Selected clip', title: 'Title (up to 60 characters)', fade: 'Fade in', dip: 'Dip to black before next clip', music: 'Add music', musicVolume: 'Music volume', audioOnly: 'Select an audio file.', duration: 'Photo duration (s)', stop: 'Stop preview', start: 'Start (s)', end: 'End (s)', left: 'Move left', right: 'Move right', remove: 'Remove', split: 'Split at playhead', light: 'Light', dark: 'Dark', system: 'System', sequence: 'Play from selection', saved: 'Project saved.', confirm: 'Discard unsaved changes?', drafts: 'Projects to recover', recover: 'Recover project', discard: 'Discard copy', confirmDiscard: 'Discard this recovery copy?', untitled: 'Untitled project', recoveryError: 'The recovery copy could not be saved. Save the project manually.', unsupported: 'This media cannot be imported or previewed.', invalid: 'Invalid project data.', home: 'Create a project or open a saved project.' },
+  hr: { tagline: 'Stvaraj bez ograničenja', create: 'Novi projekt', open: 'Otvori projekt', save: 'Spremi projekt', undo: 'Poništi', redo: 'Ponovi', imports: 'Uvezi medije', export: 'Izvezi MP4', exporting: 'Priprema izvoza…', encoding: 'Obrađeni isječci', joining: 'Spajanje isječaka…', mixing: 'Miješanje glazbe…', publishing: 'Spremanje MP4 datoteke…', cancelExport: 'Otkaži izvoz', cancelling: 'Otkazivanje izvoza…', cancelled: 'Izvoz je otkazan.', success: 'MP4 je spremljen.', timeline: 'Vremenska traka', empty: 'Uvezi videozapis ili fotografiju za početak.', inspector: 'Odabrani isječak', title: 'Naslov (do 60 znakova)', fade: 'Postupno pojavljivanje', dip: 'Prijelaz kroz crno do sljedećeg isječka', music: 'Dodaj glazbu', musicVolume: 'Glasnoća glazbe', audioOnly: 'Odaberi zvučnu datoteku.', duration: 'Trajanje fotografije (s)', stop: 'Zaustavi pregled', start: 'Početak (s)', end: 'Kraj (s)', left: 'Pomakni lijevo', right: 'Pomakni desno', remove: 'Ukloni', split: 'Podijeli na pokazivaču', light: 'Svijetla', dark: 'Tamna', system: 'Sistemska', sequence: 'Reproduciraj od odabira', saved: 'Projekt je spremljen.', confirm: 'Odbaciti nespremljene promjene?', drafts: 'Projekti za oporavak', recover: 'Oporavi projekt', discard: 'Odbaci kopiju', confirmDiscard: 'Odbaciti ovu kopiju za oporavak?', untitled: 'Projekt bez naziva', relink: 'Pronađi premještenu datoteku', relinked: 'Datoteke su ponovno povezane. Spremi projekt da zadržiš nove putanje.', mediaMissing: 'Medijska datoteka nedostaje.', recoveryError: 'Kopiju za oporavak nije bilo moguće zapisati. Spremi projekt ručno.', unsupported: 'Pregled ili uvoz ovog medija nije dostupan.', invalid: 'Projekt ima neispravne podatke.', home: 'Odaberi novi projekt ili otvori spremljeni projekt.' },
+  en: { tagline: 'Create without limits', create: 'New project', open: 'Open project', save: 'Save project', undo: 'Undo', redo: 'Redo', imports: 'Import media', export: 'Export MP4', exporting: 'Preparing export…', encoding: 'Clips processed', joining: 'Joining clips…', mixing: 'Mixing music…', publishing: 'Saving the MP4 file…', cancelExport: 'Cancel export', cancelling: 'Cancelling export…', cancelled: 'Export cancelled.', success: 'MP4 saved.', timeline: 'Timeline', empty: 'Import a video or photo to start.', inspector: 'Selected clip', title: 'Title (up to 60 characters)', fade: 'Fade in', dip: 'Dip to black before next clip', music: 'Add music', musicVolume: 'Music volume', audioOnly: 'Select an audio file.', duration: 'Photo duration (s)', stop: 'Stop preview', start: 'Start (s)', end: 'End (s)', left: 'Move left', right: 'Move right', remove: 'Remove', split: 'Split at playhead', light: 'Light', dark: 'Dark', system: 'System', sequence: 'Play from selection', saved: 'Project saved.', confirm: 'Discard unsaved changes?', drafts: 'Projects to recover', recover: 'Recover project', discard: 'Discard copy', confirmDiscard: 'Discard this recovery copy?', untitled: 'Untitled project', relink: 'Locate moved media', relinked: 'Media relinked. Save the project to keep the new paths.', mediaMissing: 'The media file is missing.', recoveryError: 'The recovery copy could not be saved. Save the project manually.', unsupported: 'This media cannot be imported or previewed.', invalid: 'Invalid project data.', home: 'Create a project or open a saved project.' },
 };
 
 function App() {
@@ -173,8 +174,9 @@ function App() {
     setMessage('');
     setError(false);
     try { await task(); } catch (reason) {
+      if (reason instanceof RelinkCancelled) return;
       setError(true);
-      setMessage(String(reason));
+      setMessage(reason === missingMedia ? t.mediaMissing : String(reason));
     } finally { setBusy(false); }
   }
 
@@ -209,12 +211,19 @@ function App() {
     return { kind: media.kind, duration: media.duration } as const;
   }
 
-  async function decodeProject(project: any): Promise<Project> {
+  async function decodeProject(project: any): Promise<{ project: Project; relinked: boolean }> {
     if (project?.version !== 1 || !Array.isArray(project.clips) || project.clips.length > 100) throw new Error(t.invalid);
+    let relinked = false;
+    const resolveMedia = createMediaResolver(
+      (path: string) => invoke<Media>('inspect_media', { path }),
+      path => open({ title: `${t.relink}: ${path}` }),
+    );
     const next: Clip[] = [];
     for (const value of project.clips) {
       if (typeof value?.path !== 'string' || !Number.isFinite(value.start) || !Number.isFinite(value.end)) throw new Error(t.invalid);
-      const media = await inspect(value.path);
+      const { path, media } = await resolveMedia(value.path);
+      if (media.kind === 'audio' || (value.kind !== undefined && value.kind !== media.kind)) throw new Error(t.invalid);
+      relinked ||= path !== value.path;
       const maximum = media.kind === 'image' ? 3600 : media.duration + 0.001;
       if (value.start < 0 || value.end > maximum || value.end <= value.start ||
           (media.kind === 'image' && (value.start !== 0 || value.end < 0.1))) throw new Error(t.invalid);
@@ -224,7 +233,7 @@ function App() {
         throw new Error(t.invalid);
       }
       if (value.dipAfter !== undefined && typeof value.dipAfter !== 'boolean') throw new Error(t.invalid);
-      next.push({ id: crypto.randomUUID(), path: value.path, start: value.start, end: value.end, ...media, title, dipAfter: value.dipAfter });
+      next.push({ id: crypto.randomUUID(), path, start: value.start, end: value.end, duration: media.duration, kind: media.kind, title, dipAfter: value.dipAfter });
     }
     let savedMusic: Music | undefined;
     if (project.music != null) {
@@ -232,20 +241,26 @@ function App() {
       if (typeof path !== 'string' || typeof volume !== 'number' || !Number.isFinite(volume) || volume < 0 || volume > 1) {
         throw new Error(t.invalid);
       }
-      const media = await invoke<Media>('inspect_media', { path });
+      const { path: resolvedPath, media } = await resolveMedia(path);
       if (media.kind !== 'audio') throw new Error(t.audioOnly);
-      savedMusic = { path, volume };
+      relinked ||= resolvedPath !== path;
+      savedMusic = { path: resolvedPath, volume };
     }
-    return { clips: next, music: savedMusic };
+    return { project: { clips: next, music: savedMusic }, relinked };
   }
 
   async function openProject() {
     if (dirty && !window.confirm(t.confirm)) return;
     const path = await open({ filters: [{ name: 'VideoCat', extensions: ['videocat'] }] });
     if (!path) return;
-    const project = await decodeProject(JSON.parse(await invoke<string>('read_project', { path })));
+    const decoded = await decodeProject(JSON.parse(await invoke<string>('read_project', { path })));
     discardCurrentDraft();
-    resetProject(project);
+    if (decoded.relinked) {
+      setHistory(createHistory(decoded.project));
+      setMessage(t.relinked);
+    } else {
+      resetProject(decoded.project);
+    }
     setDraftId(crypto.randomUUID());
     select(0);
     setProjectPath(path);
@@ -253,8 +268,9 @@ function App() {
   }
 
   async function recover(draft: Draft) {
-    const project = await decodeProject(draft.project);
-    setHistory(createHistory(project));
+    const decoded = await decodeProject(draft.project);
+    setHistory(createHistory(decoded.project));
+    if (decoded.relinked) setMessage(t.relinked);
     setDraftId(draft.id);
     select(0);
     setProjectPath(undefined);

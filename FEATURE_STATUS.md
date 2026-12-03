@@ -14,6 +14,7 @@
 | Prijelaz kroz crno između isječaka | IMPLEMENTIRANO |
 | Dodatni prijelazi i napredne animacije | PLANIRANO |
 | Lokalne kopije nespremljenih projekata i njihov oporavak | IMPLEMENTIRANO |
+| Ponovno povezivanje premještenih medija pri otvaranju i oporavku | IMPLEMENTIRANO |
 | Nedavni projekti i minijature | PLANIRANO |
 | Poništavanje, ponavljanje i do 100 izmjena po sesiji | IMPLEMENTIRANO |
 | Napredna vremenska traka i višeslojna kompozicija | PLANIRANO |

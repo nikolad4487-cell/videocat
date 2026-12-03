@@ -16,3 +16,4 @@
 - Poništavanje i ponavljanje izmjena iz alatne trake i tipkovnicom. Ctrl+S sprema projekt.
 - Napredak MP4 izvoza prema broju obrađenih isječaka, završne faze i otkazivanje.
 - Windows paket uključuje FFmpeg i FFprobe s provjerom kontrolnog zbroja pri izgradnji.
+- Ponovno povezivanje premještenih fotografija, videoisječaka i glazbe pri otvaranju ili oporavku projekta.

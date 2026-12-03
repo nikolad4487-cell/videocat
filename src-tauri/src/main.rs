@@ -63,7 +63,13 @@ fn probe(app: &AppHandle, file: &Path) -> Result<(Media, bool), String> {
 #[tauri::command]
 async fn inspect_media(app: AppHandle, path: String) -> Result<Media, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let file = fs::canonicalize(&path).map_err(|error| error.to_string())?;
+        let file = fs::canonicalize(&path).map_err(|error| {
+            if error.kind() == std::io::ErrorKind::NotFound {
+                "VIDEOCAT_MEDIA_NOT_FOUND".to_owned()
+            } else {
+                error.to_string()
+            }
+        })?;
         let (media, _) = probe(&app, &file)?;
         app.asset_protocol_scope().allow_file(&path).map_err(|error| error.to_string())?;
         Ok(media)
