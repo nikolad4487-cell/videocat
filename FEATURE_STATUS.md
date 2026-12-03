@@ -5,6 +5,7 @@
 | Početni zaslon, logotip, hrvatski i engleski, teme | IMPLEMENTIRANO |
 | uvoz, FFprobe, reprodukcija, slijed videoisječaka | IMPLEMENTIRANO |
 | Pomicanje, skraćivanje, dijeljenje i uklanjanje isječaka | IMPLEMENTIRANO |
+| Povlačenje i dupliciranje isječaka na vremenskoj traci | IMPLEMENTIRANO |
 | Spremanje i otvaranje .videocat | IMPLEMENTIRANO |
 | MP4 1080p sa zvukom isječaka | IMPLEMENTIRANO |
 | Omjeri 16:9, 9:16, 1:1 i HD/Full HD | IMPLEMENTIRANO |

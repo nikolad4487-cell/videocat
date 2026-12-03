@@ -60,3 +60,6 @@ aside .title-fade-setting { display:flex; align-items:center; }
 .export-progress progress { accent-color:var(--accent); }
 .format-settings { display:flex; flex-wrap:wrap; align-items:center; gap:0.8rem; padding:0.65rem 1.25rem 0; }
 .format-settings label { display:flex; align-items:center; gap:0.45rem; }
+.track button[draggable=true] { cursor:grab; }
+.track button[data-drop-side=before] { box-shadow:inset 4px 0 var(--accent); }
+.track button[data-drop-side=after] { box-shadow:inset -4px 0 var(--accent); }

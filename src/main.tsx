@@ -6,6 +6,7 @@ import { createHistory, record, redo, undo } from './history';
 import { readDrafts, removeDraft, writeDraft, type Draft } from './recovery';
 import { createMediaResolver, missingMedia, RelinkCancelled } from './relink';
 import { aspectRatios, defaultFormat, dimensions, parseFormat, type VideoFormat } from './video-format';
+import { duplicateClip, moveClip, type DropSide } from './timeline';
 import logo from './logo.svg';
 import './style.css';
 
@@ -17,8 +18,8 @@ type ExportProgress = { stage: "encoding" | "joining" | "mixing" | "publishing";
 type Media = { duration: number; kind: 'video' | 'audio' | 'image' };
 const filename = (path: string) => path.split(/[/\\]/).pop() || path;
 const strings = {
-  hr: { tagline: 'Stvaraj bez ograničenja', create: 'Novi projekt', open: 'Otvori projekt', save: 'Spremi projekt', undo: 'Poništi', redo: 'Ponovi', imports: 'Uvezi medije', export: 'Izvezi MP4', ratio: 'Omjer', resolution: 'Kvaliteta', exporting: 'Priprema izvoza…', encoding: 'Obrađeni isječci', joining: 'Spajanje isječaka…', mixing: 'Miješanje glazbe…', publishing: 'Spremanje MP4 datoteke…', cancelExport: 'Otkaži izvoz', cancelling: 'Otkazivanje izvoza…', cancelled: 'Izvoz je otkazan.', success: 'MP4 je spremljen.', timeline: 'Vremenska traka', empty: 'Uvezi videozapis ili fotografiju za početak.', inspector: 'Odabrani isječak', title: 'Naslov (do 60 znakova)', fade: 'Postupno pojavljivanje', dip: 'Prijelaz kroz crno do sljedećeg isječka', music: 'Dodaj glazbu', musicVolume: 'Glasnoća glazbe', audioOnly: 'Odaberi zvučnu datoteku.', duration: 'Trajanje fotografije (s)', stop: 'Zaustavi pregled', start: 'Početak (s)', end: 'Kraj (s)', left: 'Pomakni lijevo', right: 'Pomakni desno', remove: 'Ukloni', split: 'Podijeli na pokazivaču', light: 'Svijetla', dark: 'Tamna', system: 'Sistemska', sequence: 'Reproduciraj od odabira', saved: 'Projekt je spremljen.', confirm: 'Odbaciti nespremljene promjene?', drafts: 'Projekti za oporavak', recover: 'Oporavi projekt', discard: 'Odbaci kopiju', confirmDiscard: 'Odbaciti ovu kopiju za oporavak?', untitled: 'Projekt bez naziva', relink: 'Pronađi premještenu datoteku', relinked: 'Datoteke su ponovno povezane. Spremi projekt da zadržiš nove putanje.', mediaMissing: 'Medijska datoteka nedostaje.', recoveryError: 'Kopiju za oporavak nije bilo moguće zapisati. Spremi projekt ručno.', unsupported: 'Pregled ili uvoz ovog medija nije dostupan.', invalid: 'Projekt ima neispravne podatke.', home: 'Odaberi novi projekt ili otvori spremljeni projekt.' },
-  en: { tagline: 'Create without limits', create: 'New project', open: 'Open project', save: 'Save project', undo: 'Undo', redo: 'Redo', imports: 'Import media', export: 'Export MP4', ratio: 'Aspect ratio', resolution: 'Quality', exporting: 'Preparing export…', encoding: 'Clips processed', joining: 'Joining clips…', mixing: 'Mixing music…', publishing: 'Saving the MP4 file…', cancelExport: 'Cancel export', cancelling: 'Cancelling export…', cancelled: 'Export cancelled.', success: 'MP4 saved.', timeline: 'Timeline', empty: 'Import a video or photo to start.', inspector: 'Selected clip', title: 'Title (up to 60 characters)', fade: 'Fade in', dip: 'Dip to black before next clip', music: 'Add music', musicVolume: 'Music volume', audioOnly: 'Select an audio file.', duration: 'Photo duration (s)', stop: 'Stop preview', start: 'Start (s)', end: 'End (s)', left: 'Move left', right: 'Move right', remove: 'Remove', split: 'Split at playhead', light: 'Light', dark: 'Dark', system: 'System', sequence: 'Play from selection', saved: 'Project saved.', confirm: 'Discard unsaved changes?', drafts: 'Projects to recover', recover: 'Recover project', discard: 'Discard copy', confirmDiscard: 'Discard this recovery copy?', untitled: 'Untitled project', relink: 'Locate moved media', relinked: 'Media relinked. Save the project to keep the new paths.', mediaMissing: 'The media file is missing.', recoveryError: 'The recovery copy could not be saved. Save the project manually.', unsupported: 'This media cannot be imported or previewed.', invalid: 'Invalid project data.', home: 'Create a project or open a saved project.' },
+  hr: { tagline: 'Stvaraj bez ograničenja', create: 'Novi projekt', open: 'Otvori projekt', save: 'Spremi projekt', undo: 'Poništi', redo: 'Ponovi', imports: 'Uvezi medije', export: 'Izvezi MP4', ratio: 'Omjer', resolution: 'Kvaliteta', exporting: 'Priprema izvoza…', encoding: 'Obrađeni isječci', joining: 'Spajanje isječaka…', mixing: 'Miješanje glazbe…', publishing: 'Spremanje MP4 datoteke…', cancelExport: 'Otkaži izvoz', cancelling: 'Otkazivanje izvoza…', cancelled: 'Izvoz je otkazan.', success: 'MP4 je spremljen.', timeline: 'Vremenska traka', empty: 'Uvezi videozapis ili fotografiju za početak.', inspector: 'Odabrani isječak', title: 'Naslov (do 60 znakova)', fade: 'Postupno pojavljivanje', dip: 'Prijelaz kroz crno do sljedećeg isječka', music: 'Dodaj glazbu', musicVolume: 'Glasnoća glazbe', audioOnly: 'Odaberi zvučnu datoteku.', duration: 'Trajanje fotografije (s)', stop: 'Zaustavi pregled', start: 'Početak (s)', end: 'Kraj (s)', left: 'Pomakni lijevo', duplicate: 'Dupliciraj isječak', right: 'Pomakni desno', remove: 'Ukloni', split: 'Podijeli na pokazivaču', light: 'Svijetla', dark: 'Tamna', system: 'Sistemska', sequence: 'Reproduciraj od odabira', saved: 'Projekt je spremljen.', confirm: 'Odbaciti nespremljene promjene?', drafts: 'Projekti za oporavak', recover: 'Oporavi projekt', discard: 'Odbaci kopiju', confirmDiscard: 'Odbaciti ovu kopiju za oporavak?', untitled: 'Projekt bez naziva', relink: 'Pronađi premještenu datoteku', relinked: 'Datoteke su ponovno povezane. Spremi projekt da zadržiš nove putanje.', mediaMissing: 'Medijska datoteka nedostaje.', recoveryError: 'Kopiju za oporavak nije bilo moguće zapisati. Spremi projekt ručno.', unsupported: 'Pregled ili uvoz ovog medija nije dostupan.', invalid: 'Projekt ima neispravne podatke.', home: 'Odaberi novi projekt ili otvori spremljeni projekt.' },
+  en: { tagline: 'Create without limits', create: 'New project', open: 'Open project', save: 'Save project', undo: 'Undo', redo: 'Redo', imports: 'Import media', export: 'Export MP4', ratio: 'Aspect ratio', resolution: 'Quality', exporting: 'Preparing export…', encoding: 'Clips processed', joining: 'Joining clips…', mixing: 'Mixing music…', publishing: 'Saving the MP4 file…', cancelExport: 'Cancel export', cancelling: 'Cancelling export…', cancelled: 'Export cancelled.', success: 'MP4 saved.', timeline: 'Timeline', empty: 'Import a video or photo to start.', inspector: 'Selected clip', title: 'Title (up to 60 characters)', fade: 'Fade in', dip: 'Dip to black before next clip', music: 'Add music', musicVolume: 'Music volume', audioOnly: 'Select an audio file.', duration: 'Photo duration (s)', stop: 'Stop preview', start: 'Start (s)', end: 'End (s)', left: 'Move left', duplicate: 'Duplicate clip', right: 'Move right', remove: 'Remove', split: 'Split at playhead', light: 'Light', dark: 'Dark', system: 'System', sequence: 'Play from selection', saved: 'Project saved.', confirm: 'Discard unsaved changes?', drafts: 'Projects to recover', recover: 'Recover project', discard: 'Discard copy', confirmDiscard: 'Discard this recovery copy?', untitled: 'Untitled project', relink: 'Locate moved media', relinked: 'Media relinked. Save the project to keep the new paths.', mediaMissing: 'The media file is missing.', recoveryError: 'The recovery copy could not be saved. Save the project manually.', unsupported: 'This media cannot be imported or previewed.', invalid: 'Invalid project data.', home: 'Create a project or open a saved project.' },
 };
 
 function App() {
@@ -30,6 +31,8 @@ function App() {
   const { clips, music, format = defaultFormat } = history.current;
   const { width, height } = dimensions(format);
   const dirty = savedProject !== history.current;
+  const draggingClip = useRef<string | null>(null);
+  const [dropTarget, setDropTarget] = useState<{ id: string; side: DropSide }>();
   const [selected, setSelected] = useState(0);
   const [drafts, setDrafts] = useState(() => readDrafts(localStorage));
   const [draftId, setDraftId] = useState<string>();
@@ -168,6 +171,9 @@ function App() {
     if (key === 'z' || key === 'y') {
       event.preventDefault();
       restoreEdit(key === 'y' || event.shiftKey ? 'redo' : 'undo');
+    } else if (key === 'd' && !event.shiftKey && clip) {
+      event.preventDefault();
+      if (!event.repeat) duplicate();
     }
   });
 
@@ -359,13 +365,35 @@ function App() {
     }
   }
 
-  function move(direction: number) {
-    const target = selected + direction;
-    if (!clip || target < 0 || target >= clips.length) return;
-    const next = [...clips];
-    [next[selected], next[target]] = [next[target], next[selected]];
-    update(next);
-    select(target);
+  function reorder(sourceId: string, targetId: string, side: DropSide) {
+    if (busy) return;
+    const moved = moveClip(clips, sourceId, targetId, side);
+    if (!moved) return;
+    update(moved.clips);
+    select(moved.index);
+  }
+
+  function move(direction: -1 | 1) {
+    const target = clips[selected + direction];
+    if (clip && target) reorder(clip.id, target.id, direction < 0 ? 'before' : 'after');
+  }
+
+  function duplicate() {
+    if (busy) return;
+    const copy = duplicateClip(clips, selected, crypto.randomUUID());
+    if (!copy) return;
+    update(copy.clips);
+    select(copy.index);
+  }
+
+  function endDrag() {
+    draggingClip.current = null;
+    setDropTarget(undefined);
+  }
+
+  function dropSide(event: React.DragEvent<HTMLButtonElement>): DropSide {
+    const bounds = event.currentTarget.getBoundingClientRect();
+    return event.clientX < bounds.left + bounds.width / 2 ? 'before' : 'after';
   }
 
   function trim(field: 'start' | 'end', value: number) {
@@ -551,6 +579,7 @@ function App() {
             {t.dip}
           </label>}
           <button disabled={busy} onClick={startPreview}>{playing ? t.stop : t.sequence}</button>
+          <button disabled={busy || clips.length >= 100} title="Ctrl+D" onClick={duplicate}>{t.duplicate}</button>
           <button disabled={busy || selected === 0} onClick={() => move(-1)}>{t.left}</button>
           <button disabled={busy || selected === clips.length - 1} onClick={() => move(1)}>{t.right}</button>
           <button disabled={busy} onClick={() => {
@@ -561,7 +590,39 @@ function App() {
       </div>
       <section className="timeline">
         <h2>{t.timeline}</h2>
-        <div className="track">{clips.map((item, index) => <button key={item.id} aria-pressed={index === selected} disabled={busy} onClick={() => select(index)} title={filename(item.path)}>
+        <div className="track">{clips.map((item, index) => <button
+          key={item.id} aria-pressed={index === selected} disabled={busy} title={filename(item.path)}
+          onClick={() => select(index)} draggable={!busy && clips.length > 1}
+          data-drop-side={dropTarget?.id === item.id ? dropTarget.side : undefined}
+          onDragStart={event => {
+            if (busy || clips.length < 2) {
+              event.preventDefault();
+              return;
+            }
+            draggingClip.current = item.id;
+            event.dataTransfer.effectAllowed = 'move';
+            event.dataTransfer.setData('application/x-videocat-clip', item.id);
+          }}
+          onDragOver={event => {
+            if (busy || !draggingClip.current || draggingClip.current === item.id) return;
+            event.preventDefault();
+            event.dataTransfer.dropEffect = 'move';
+            const side = dropSide(event);
+            setDropTarget(current => current?.id === item.id && current.side === side ? current : { id: item.id, side });
+          }}
+          onDragLeave={event => {
+            if (event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget)) return;
+            setDropTarget(current => current?.id === item.id ? undefined : current);
+          }}
+          onDrop={event => {
+            const source = draggingClip.current;
+            if (busy || !source) return;
+            event.preventDefault();
+            const side = dropSide(event);
+            endDrag();
+            reorder(source, item.id, side);
+          }}
+          onDragEnd={endDrag}>
           {filename(item.path)} <small>{(item.end - item.start).toFixed(2)} s</small>
         </button>)}</div>
         {music && <div className="music-track">
