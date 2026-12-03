@@ -1,0 +1,35 @@
+{
+  "name": "videocat",
+  "version": "0.1.0",
+  "description": "",
+  "scripts": {
+    "dev": "vite --strictPort",
+    "build": "tsc && vite build",
+    "check": "tsc --noEmit",
+    "tauri": "tauri"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/nikolad4487-cell/videocat.git"
+  },
+  "keywords": [],
+  "author": "",
+  "type": "module",
+  "bugs": {
+    "url": "https://github.com/nikolad4487-cell/videocat/issues"
+  },
+  "homepage": "https://github.com/nikolad4487-cell/videocat#readme",
+  "dependencies": {
+    "@tauri-apps/api": "^2.13.0",
+    "@tauri-apps/plugin-dialog": "^2.9.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.13.0",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.1"
+  }
+}

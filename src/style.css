@@ -1,0 +1,44 @@
+:root {
+  color-scheme: dark;
+  --bg: #111827;
+  --panel: #1f2937;
+  --fg: #f8fafc;
+  --muted: #a4afc2;
+  --border: #374151;
+  --accent: #8b5cf6;
+  font: 15px system-ui, sans-serif;
+}
+:root[data-theme=light] { color-scheme: light; --bg:#f8fafc; --panel:#fff; --fg:#181729; --muted:#534e66; --border:#d7d4e4; }
+@media (prefers-color-scheme: light) {
+  :root[data-theme=system] { color-scheme: light; --bg:#f8fafc; --panel:#fff; --fg:#181729; --muted:#534e66; --border:#d7d4e4; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); }
+main { min-height: 100vh; display: flex; flex-direction: column; }
+header, nav { display:flex; align-items:center; gap:0.65rem; padding:0.85rem 1.25rem; border-bottom:1px solid var(--border); }
+header { background:var(--panel); font-size:1.15rem; }
+.logo { width:32px; height:32px; }
+.settings { margin-left:auto; display:flex; gap:0.5rem; }
+button, select, input { font:inherit; border:1px solid var(--border); background:var(--panel); color:var(--fg); padding:0.48rem 0.7rem; border-radius:0.45rem; }
+button { cursor:pointer; }
+button:focus-visible, select:focus-visible, input:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+button:disabled { opacity:0.5; cursor:default; }
+.primary, [aria-pressed=true] { background:#6338b7; color:#fff; border-color:var(--accent); }
+.home { flex:1; display:grid; align-content:center; justify-items:center; padding:3rem; }
+.home img { width:88px; }
+.home h1 { font-size:3rem; margin:0.7rem 0 0; }
+.home p, .home small, small { color:var(--muted); }
+[aria-pressed=true] small { color:#eee7ff; }
+.workspace { display:flex; flex:1; min-height:340px; padding:1rem; gap:1rem; }
+.preview { background:#080b13; color:#f8fafc; display:grid; place-items:center; flex:1; min-width:0; border-radius:0.65rem; overflow:hidden; }
+video { width:100%; max-height:60vh; }
+aside { width:230px; background:var(--panel); border:1px solid var(--border); border-radius:0.65rem; padding:0.9rem; display:flex; flex-direction:column; gap:0.55rem; overflow-wrap:anywhere; }
+aside label { display:grid; gap:0.3rem; }
+aside input { width:100%; }
+h2 { font-size:0.95rem; margin:0; }
+aside p { margin:0; color:var(--muted); }
+.timeline { padding:1rem; border-top:1px solid var(--border); }
+.track { display:flex; overflow:auto; gap:0.5rem; padding:0.7rem 0; min-height:3.5rem; }
+.track button { white-space:nowrap; }
+.message { padding:0.6rem 1.25rem; margin:0; white-space:pre-wrap; overflow-wrap:anywhere; }
+.error { color:#e75f67; }
