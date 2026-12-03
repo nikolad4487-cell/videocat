@@ -56,3 +56,5 @@ aside .title-fade-setting { display:flex; align-items:center; }
 .recovery-row { display:flex; align-items:center; gap:0.65rem; margin-top:0.7rem; border:1px solid var(--border); border-radius:0.55rem; background:var(--panel); padding:0.7rem; }
 .recovery-row > div { flex:1; min-width:0; overflow-wrap:anywhere; }
 .recovery-row small { display:block; margin-top:0.2rem; }
+.export-progress { display:flex; flex-wrap:wrap; align-items:center; gap:0.75rem; padding:0.6rem 1.25rem; border-bottom:1px solid var(--border); }
+.export-progress progress { accent-color:var(--accent); }

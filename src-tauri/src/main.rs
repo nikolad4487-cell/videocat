@@ -1,8 +1,16 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use std::{fs, path::{Path, PathBuf}, process::{Command, Output}};
+use std::{
+    fs,
+    io::{Read, Seek, SeekFrom},
+    path::{Path, PathBuf},
+    process::{Command, Output, Stdio},
+    sync::{atomic::{AtomicU8, Ordering}, Arc, Mutex},
+    thread,
+    time::Duration,
+};
 use serde::{Deserialize, Serialize};
-use tauri::{Manager, AppHandle};
+use tauri::{ipc::Channel, AppHandle, Manager, State};
 
 fn command(app: &AppHandle, tool: &str) -> Command {
     let executable = if cfg!(windows) { format!("{tool}.exe") } else { tool.into() };
@@ -134,9 +142,84 @@ struct Music {
     volume: f64,
 }
 
+const EXPORT_RUNNING: u8 = 0;
+const EXPORT_CANCELLED: u8 = 1;
+const EXPORT_PUBLISHING: u8 = 2;
+
+#[derive(Default)]
+struct ExportState(Mutex<Option<Arc<AtomicU8>>>);
+
+#[derive(Serialize)]
+struct ExportProgress {
+    stage: &'static str,
+    completed: usize,
+    total: usize,
+}
+
 #[tauri::command]
-async fn export_video(app: AppHandle, clips: Vec<Clip>, music: Option<Music>, path: String) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || {
+fn cancel_export(state: State<'_, ExportState>) -> Result<bool, String> {
+    let active = state.0.lock().map_err(|error| error.to_string())?;
+    Ok(active.as_ref().is_some_and(|job| {
+        job.compare_exchange(EXPORT_RUNNING, EXPORT_CANCELLED, Ordering::SeqCst, Ordering::SeqCst).is_ok()
+    }))
+}
+
+fn run_encoder(command: &mut Command, job: &AtomicU8) -> Result<(), String> {
+    if job.load(Ordering::SeqCst) == EXPORT_CANCELLED {
+        return Err("Export cancelled".into());
+    }
+    let mut log = tempfile::tempfile().map_err(|error| error.to_string())?;
+    let log_output = log.try_clone().map_err(|error| error.to_string())?;
+    let mut child = command.stdout(Stdio::null()).stderr(log_output).spawn().map_err(|error| error.to_string())?;
+    loop {
+        if job.load(Ordering::SeqCst) == EXPORT_CANCELLED {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err("Export cancelled".into());
+        }
+        match child.try_wait() {
+            Ok(Some(status)) if status.success() => return Ok(()),
+            Ok(Some(status)) => {
+                let mut bytes = Vec::new();
+                log.seek(SeekFrom::Start(0)).map_err(|error| error.to_string())?;
+                log.take(16384).read_to_end(&mut bytes).map_err(|error| error.to_string())?;
+                let details = String::from_utf8_lossy(&bytes);
+                return Err(format!("FFmpeg {status}: {}", details.trim()));
+            }
+            Ok(None) => thread::sleep(Duration::from_millis(50)),
+            Err(error) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(error.to_string());
+            }
+        }
+    }
+}
+
+#[tauri::command]
+async fn export_video(
+    app: AppHandle,
+    state: State<'_, ExportState>,
+    clips: Vec<Clip>,
+    music: Option<Music>,
+    path: String,
+    progress: Channel<ExportProgress>,
+) -> Result<bool, String> {
+    let job = Arc::new(AtomicU8::new(EXPORT_RUNNING));
+    {
+        let mut active = state.0.lock().map_err(|error| error.to_string())?;
+        if active.is_some() {
+            return Err("An export is already running".into());
+        }
+        *active = Some(job.clone());
+    }
+    let worker_job = job.clone();
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        let total = clips.len();
+        let report = |stage, completed| {
+            let _ = progress.send(ExportProgress { stage, completed, total });
+        };
+        report("encoding", 0);
         if clips.is_empty() || clips.len() > 100 || Path::new(&path).extension().and_then(|ext| ext.to_str()) != Some("mp4") {
             return Err("Select 1–100 clips and an MP4 destination".into());
         }
@@ -163,6 +246,9 @@ async fn export_video(app: AppHandle, clips: Vec<Clip>, music: Option<Music>, pa
         let temp = tempfile::Builder::new().prefix("videocat-").tempdir_in(parent).map_err(|error| error.to_string())?;
         let mut list = String::new();
         for (index, clip) in clips.iter().enumerate() {
+            if worker_job.load(Ordering::SeqCst) == EXPORT_CANCELLED {
+                return Err("Export cancelled".into());
+            }
             if !clip.start.is_finite() || !clip.end.is_finite() || clip.start < 0.0 || clip.end <= clip.start {
                 return Err("Invalid trim range".into());
             }
@@ -191,35 +277,70 @@ async fn export_video(app: AppHandle, clips: Vec<Clip>, music: Option<Music>, pa
                 let fade_start = (duration - fade_duration - 1.0 / 30.0).max(0.0);
                 filter.push_str(&format!(",fade=t=out:st={fade_start:.6}:d={fade_duration:.6}"));
             }
-            result(encoder.arg("-i").arg(input)
+            run_encoder(encoder.arg("-i").arg(input)
                 .args(["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo"])
                 .arg("-t").arg((clip.end - clip.start).to_string())
                 .args(["-map","0:v:0","-map",audio_stream,"-af","apad","-c:a","aac","-ac","2","-ar","48000","-vf",&filter, "-c:v","libx264","-preset","veryfast","-pix_fmt","yuv420p"])
-                .arg(&segment).output())?;
+                .arg(&segment), &worker_job)?;
+            report("encoding", index + 1);
             list.push_str(&format!("file '{segment}'\n"));
         }
         fs::write(temp.path().join("segments.txt"), list).map_err(|error| error.to_string())?;
-        result(command(&app, "ffmpeg").current_dir(temp.path())
-            .args(["-nostdin","-v","error","-f","concat","-i","segments.txt","-c","copy","-movflags","+faststart","sequence.mp4"]).output())?;
+        report("joining", total);
+        run_encoder(command(&app, "ffmpeg").current_dir(temp.path())
+            .args(["-nostdin","-v","error","-f","concat","-i","segments.txt","-c","copy","-movflags","+faststart","sequence.mp4"]), &worker_job)?;
         let output = if let Some((track, volume)) = soundtrack {
             let filter = format!("[1:a:0]volume={volume}[music];[0:a:0][music]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.95:level=0:latency=1[audio]");
-            result(command(&app, "ffmpeg").current_dir(temp.path())
+            report("mixing", total);
+            run_encoder(command(&app, "ffmpeg").current_dir(temp.path())
                 .args(["-nostdin", "-v", "error", "-i", "sequence.mp4", "-protocol_whitelist", "file", "-i"])
                 .arg(track)
-                .args(["-filter_complex", &filter, "-map", "0:v:0", "-map", "[audio]", "-c:v", "copy", "-c:a", "aac", "-movflags", "+faststart", "output.mp4"])
-                .output())?;
+                .args(["-filter_complex", &filter, "-map", "0:v:0", "-map", "[audio]", "-c:v", "copy", "-c:a", "aac", "-movflags", "+faststart", "output.mp4"]), &worker_job)?;
             "output.mp4"
         } else {
             "sequence.mp4"
         };
+        worker_job.compare_exchange(EXPORT_RUNNING, EXPORT_PUBLISHING, Ordering::SeqCst, Ordering::SeqCst)
+            .map_err(|_| "Export cancelled".to_owned())?;
+        report("publishing", total);
         fs::rename(temp.path().join(output), destination).map_err(|error| error.to_string())
-    }).await.map_err(|error| error.to_string())?
+    }).await;
+    let cancelled = {
+        let mut active = state.0.lock().map_err(|error| error.to_string())?;
+        let cancelled = job.load(Ordering::SeqCst) == EXPORT_CANCELLED;
+        *active = None;
+        cancelled
+    };
+    let result = result.map_err(|error| error.to_string())?;
+    if cancelled { Ok(false) } else { result.map(|()| true) }
 }
 
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![inspect_media, read_project, save_project, export_video])
+        .manage(ExportState::default())
+        .invoke_handler(tauri::generate_handler![inspect_media, read_project, save_project, export_video, cancel_export])
         .run(tauri::generate_context!())
         .expect("VideoCat failed to start");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cancelled_job_does_not_start_a_process() {
+        let job = AtomicU8::new(EXPORT_CANCELLED);
+        let mut command = Command::new("videocat-nonexistent-encoder");
+        assert_eq!(run_encoder(&mut command, &job).unwrap_err(), "Export cancelled");
+    }
+
+    #[test]
+    fn reports_encoder_failure() {
+        let job = AtomicU8::new(EXPORT_RUNNING);
+        let mut command = Command::new(std::env::current_exe().unwrap());
+        command.arg("--videocat-unknown-option");
+        let error = run_encoder(&mut command, &job).unwrap_err();
+        assert!(error.contains("videocat-unknown-option"), "{error}");
+    }
 }

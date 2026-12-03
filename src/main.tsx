@@ -1,6 +1,6 @@
 import React, { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { convertFileSrc, invoke } from '@tauri-apps/api/core';
+import { Channel, convertFileSrc, invoke } from '@tauri-apps/api/core';
 import { open, save } from '@tauri-apps/plugin-dialog';
 import { createHistory, record, redo, undo } from './history';
 import { readDrafts, removeDraft, writeDraft, type Draft } from './recovery';
@@ -11,11 +11,12 @@ type Title = { text: string; fade: boolean };
 type Clip = { id: string; path: string; duration: number; kind: 'video' | 'image'; start: number; end: number; title?: Title; dipAfter?: boolean };
 type Music = { path: string; volume: number };
 type Project = { clips: Clip[]; music?: Music };
+type ExportProgress = { stage: "encoding" | "joining" | "mixing" | "publishing"; completed: number; total: number };
 type Media = { duration: number; kind: 'video' | 'audio' | 'image' };
 const filename = (path: string) => path.split(/[/\\]/).pop() || path;
 const strings = {
-  hr: { tagline: 'Stvaraj bez ograničenja', create: 'Novi projekt', open: 'Otvori projekt', save: 'Spremi projekt', undo: 'Poništi', redo: 'Ponovi', imports: 'Uvezi medije', export: 'Izvezi MP4', exporting: 'Izvoz u tijeku…', success: 'MP4 je spremljen.', timeline: 'Vremenska traka', empty: 'Uvezi videozapis ili fotografiju za početak.', inspector: 'Odabrani isječak', title: 'Naslov (do 60 znakova)', fade: 'Postupno pojavljivanje', dip: 'Prijelaz kroz crno do sljedećeg isječka', music: 'Dodaj glazbu', musicVolume: 'Glasnoća glazbe', audioOnly: 'Odaberi zvučnu datoteku.', duration: 'Trajanje fotografije (s)', stop: 'Zaustavi pregled', start: 'Početak (s)', end: 'Kraj (s)', left: 'Pomakni lijevo', right: 'Pomakni desno', remove: 'Ukloni', split: 'Podijeli na pokazivaču', light: 'Svijetla', dark: 'Tamna', system: 'Sistemska', sequence: 'Reproduciraj od odabira', saved: 'Projekt je spremljen.', confirm: 'Odbaciti nespremljene promjene?', drafts: 'Projekti za oporavak', recover: 'Oporavi projekt', discard: 'Odbaci kopiju', confirmDiscard: 'Odbaciti ovu kopiju za oporavak?', untitled: 'Projekt bez naziva', recoveryError: 'Kopiju za oporavak nije bilo moguće zapisati. Spremi projekt ručno.', unsupported: 'Pregled ili uvoz ovog medija nije dostupan.', invalid: 'Projekt ima neispravne podatke.', home: 'Odaberi novi projekt ili otvori spremljeni projekt.' },
-  en: { tagline: 'Create without limits', create: 'New project', open: 'Open project', save: 'Save project', undo: 'Undo', redo: 'Redo', imports: 'Import media', export: 'Export MP4', exporting: 'Exporting…', success: 'MP4 saved.', timeline: 'Timeline', empty: 'Import a video or photo to start.', inspector: 'Selected clip', title: 'Title (up to 60 characters)', fade: 'Fade in', dip: 'Dip to black before next clip', music: 'Add music', musicVolume: 'Music volume', audioOnly: 'Select an audio file.', duration: 'Photo duration (s)', stop: 'Stop preview', start: 'Start (s)', end: 'End (s)', left: 'Move left', right: 'Move right', remove: 'Remove', split: 'Split at playhead', light: 'Light', dark: 'Dark', system: 'System', sequence: 'Play from selection', saved: 'Project saved.', confirm: 'Discard unsaved changes?', drafts: 'Projects to recover', recover: 'Recover project', discard: 'Discard copy', confirmDiscard: 'Discard this recovery copy?', untitled: 'Untitled project', recoveryError: 'The recovery copy could not be saved. Save the project manually.', unsupported: 'This media cannot be imported or previewed.', invalid: 'Invalid project data.', home: 'Create a project or open a saved project.' },
+  hr: { tagline: 'Stvaraj bez ograničenja', create: 'Novi projekt', open: 'Otvori projekt', save: 'Spremi projekt', undo: 'Poništi', redo: 'Ponovi', imports: 'Uvezi medije', export: 'Izvezi MP4', exporting: 'Priprema izvoza…', encoding: 'Obrađeni isječci', joining: 'Spajanje isječaka…', mixing: 'Miješanje glazbe…', publishing: 'Spremanje MP4 datoteke…', cancelExport: 'Otkaži izvoz', cancelling: 'Otkazivanje izvoza…', cancelled: 'Izvoz je otkazan.', success: 'MP4 je spremljen.', timeline: 'Vremenska traka', empty: 'Uvezi videozapis ili fotografiju za početak.', inspector: 'Odabrani isječak', title: 'Naslov (do 60 znakova)', fade: 'Postupno pojavljivanje', dip: 'Prijelaz kroz crno do sljedećeg isječka', music: 'Dodaj glazbu', musicVolume: 'Glasnoća glazbe', audioOnly: 'Odaberi zvučnu datoteku.', duration: 'Trajanje fotografije (s)', stop: 'Zaustavi pregled', start: 'Početak (s)', end: 'Kraj (s)', left: 'Pomakni lijevo', right: 'Pomakni desno', remove: 'Ukloni', split: 'Podijeli na pokazivaču', light: 'Svijetla', dark: 'Tamna', system: 'Sistemska', sequence: 'Reproduciraj od odabira', saved: 'Projekt je spremljen.', confirm: 'Odbaciti nespremljene promjene?', drafts: 'Projekti za oporavak', recover: 'Oporavi projekt', discard: 'Odbaci kopiju', confirmDiscard: 'Odbaciti ovu kopiju za oporavak?', untitled: 'Projekt bez naziva', recoveryError: 'Kopiju za oporavak nije bilo moguće zapisati. Spremi projekt ručno.', unsupported: 'Pregled ili uvoz ovog medija nije dostupan.', invalid: 'Projekt ima neispravne podatke.', home: 'Odaberi novi projekt ili otvori spremljeni projekt.' },
+  en: { tagline: 'Create without limits', create: 'New project', open: 'Open project', save: 'Save project', undo: 'Undo', redo: 'Redo', imports: 'Import media', export: 'Export MP4', exporting: 'Preparing export…', encoding: 'Clips processed', joining: 'Joining clips…', mixing: 'Mixing music…', publishing: 'Saving the MP4 file…', cancelExport: 'Cancel export', cancelling: 'Cancelling export…', cancelled: 'Export cancelled.', success: 'MP4 saved.', timeline: 'Timeline', empty: 'Import a video or photo to start.', inspector: 'Selected clip', title: 'Title (up to 60 characters)', fade: 'Fade in', dip: 'Dip to black before next clip', music: 'Add music', musicVolume: 'Music volume', audioOnly: 'Select an audio file.', duration: 'Photo duration (s)', stop: 'Stop preview', start: 'Start (s)', end: 'End (s)', left: 'Move left', right: 'Move right', remove: 'Remove', split: 'Split at playhead', light: 'Light', dark: 'Dark', system: 'System', sequence: 'Play from selection', saved: 'Project saved.', confirm: 'Discard unsaved changes?', drafts: 'Projects to recover', recover: 'Recover project', discard: 'Discard copy', confirmDiscard: 'Discard this recovery copy?', untitled: 'Untitled project', recoveryError: 'The recovery copy could not be saved. Save the project manually.', unsupported: 'This media cannot be imported or previewed.', invalid: 'Invalid project data.', home: 'Create a project or open a saved project.' },
 };
 
 function App() {
@@ -32,6 +33,8 @@ function App() {
   const [recoveryError, setRecoveryError] = useState(false);
   const [projectPath, setProjectPath] = useState<string>();
   const [busy, setBusy] = useState(false);
+  const [progress, setProgress] = useState<ExportProgress>();
+  const [cancelling, setCancelling] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState(false);
   const [clipTime, setClipTime] = useState(0);
@@ -307,8 +310,27 @@ function App() {
     const path = await save({ defaultPath: 'VideoCat.mp4', filters: [{ name: 'MP4', extensions: ['mp4'] }] });
     if (!path) return;
     setMessage(t.exporting);
-    await invoke('export_video', { path, clips, music: music ?? null });
-    setMessage(t.success);
+    const channel = new Channel<ExportProgress>();
+    channel.onmessage = setProgress;
+    try {
+      const completed = await invoke<boolean>('export_video', { path, clips, music: music ?? null, progress: channel });
+      setMessage(completed ? t.success : t.cancelled);
+    } finally {
+      channel.onmessage = () => {};
+      setProgress(undefined);
+      setCancelling(false);
+    }
+  }
+
+  async function cancelExport() {
+    setCancelling(true);
+    try {
+      if (!await invoke<boolean>('cancel_export')) setCancelling(false);
+    } catch (reason) {
+      setCancelling(false);
+      setError(true);
+      setMessage(String(reason));
+    }
   }
 
   function move(direction: number) {
@@ -405,7 +427,13 @@ function App() {
         <button className="primary" disabled={busy || !clips.length} onClick={() => void run(exportVideo)}>{t.export}</button>
       </>}
     </nav>
-    {message && <p className={error ? 'message error' : 'message'} role={error ? 'alert' : 'status'}>{message}</p>}
+    {progress && <div className="export-progress">
+      <span role="status">{cancelling ? t.cancelling : progress.stage === 'encoding'
+        ? `${t.encoding}: ${progress.completed} / ${progress.total}` : t[progress.stage]}</span>
+      {progress.stage === 'encoding' && <progress aria-label={t.encoding} value={progress.completed} max={progress.total} />}
+      <button disabled={cancelling || progress.stage === 'publishing'} onClick={() => void cancelExport()}>{t.cancelExport}</button>
+    </div>}
+    {message && (!progress || error) && <p className={error ? 'message error' : 'message'} role={error ? 'alert' : 'status'}>{message}</p>}
     {recoveryError && <p className="message error" role="alert">{t.recoveryError}</p>}
     {!active ? <section className="home">
       <img src={logo} alt="" /><h1>VideoCat</h1><p>{t.tagline}</p><small>{t.home}</small>
