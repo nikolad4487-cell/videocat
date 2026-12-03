@@ -10,7 +10,8 @@
 | Windows desktop pokretanje, NSIS i MSI | U IZRADI |
 | Fotografije PNG, JPG, BMP i jedna glazbena traka s glasnoćom | IMPLEMENTIRANO |
 | Naslov po isječku i postupno pojavljivanje | IMPLEMENTIRANO |
-| Prijelazi između isječaka i napredne animacije | PLANIRANO |
+| Prijelaz kroz crno između isječaka | IMPLEMENTIRANO |
+| Dodatni prijelazi i napredne animacije | PLANIRANO |
 | Automatsko spremanje, oporavak, nedavni projekti i minijature | PLANIRANO |
 | Napredna vremenska traka i višeslojna kompozicija | PLANIRANO |
 | Lyrics Video Editor, efekti, predlošci, titlovi i lokalni AI | PLANIRANO |

@@ -123,6 +123,9 @@ struct Clip {
     start: f64,
     end: f64,
     title: Option<Title>,
+    #[serde(default)]
+    #[serde(rename = "dipAfter")]
+    dip_after: bool,
 }
 
 #[derive(Deserialize)]
@@ -178,7 +181,16 @@ async fn export_video(app: AppHandle, clips: Vec<Clip>, music: Option<Music>, pa
                 _ => return Err("Invalid media or clip duration".into()),
             }
             let audio_stream = if has_audio { "0:a:0" } else { "1:a:0" };
-            let filter = clip_filter(clip.title.as_ref(), temp.path())?;
+            let mut filter = clip_filter(clip.title.as_ref(), temp.path())?;
+            let duration = clip.end - clip.start;
+            let fade_duration = (duration / 2.0).min(0.3);
+            if index > 0 && clips[index - 1].dip_after {
+                filter.push_str(&format!(",fade=t=in:st=0:d={fade_duration:.6}"));
+            }
+            if clip.dip_after && index + 1 < clips.len() {
+                let fade_start = (duration - fade_duration - 1.0 / 30.0).max(0.0);
+                filter.push_str(&format!(",fade=t=out:st={fade_start:.6}:d={fade_duration:.6}"));
+            }
             result(encoder.arg("-i").arg(input)
                 .args(["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo"])
                 .arg("-t").arg((clip.end - clip.start).to_string())

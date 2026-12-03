@@ -6,13 +6,13 @@ import logo from './logo.svg';
 import './style.css';
 
 type Title = { text: string; fade: boolean };
-type Clip = { id: string; path: string; duration: number; kind: 'video' | 'image'; start: number; end: number; title?: Title };
+type Clip = { id: string; path: string; duration: number; kind: 'video' | 'image'; start: number; end: number; title?: Title; dipAfter?: boolean };
 type Music = { path: string; volume: number };
 type Media = { duration: number; kind: 'video' | 'audio' | 'image' };
 const filename = (path: string) => path.split(/[/\\]/).pop() || path;
 const strings = {
-  hr: { tagline: 'Stvaraj bez ograničenja', create: 'Novi projekt', open: 'Otvori projekt', save: 'Spremi projekt', imports: 'Uvezi medije', export: 'Izvezi MP4', exporting: 'Izvoz u tijeku…', success: 'MP4 je spremljen.', timeline: 'Vremenska traka', empty: 'Uvezi videozapis ili fotografiju za početak.', inspector: 'Odabrani isječak', title: 'Naslov (do 60 znakova)', fade: 'Postupno pojavljivanje', music: 'Dodaj glazbu', musicVolume: 'Glasnoća glazbe', audioOnly: 'Odaberi zvučnu datoteku.', duration: 'Trajanje fotografije (s)', stop: 'Zaustavi pregled', start: 'Početak (s)', end: 'Kraj (s)', left: 'Pomakni lijevo', right: 'Pomakni desno', remove: 'Ukloni', split: 'Podijeli na pokazivaču', light: 'Svijetla', dark: 'Tamna', system: 'Sistemska', sequence: 'Reproduciraj od odabira', saved: 'Projekt je spremljen.', confirm: 'Odbaciti nespremljene promjene?', unsupported: 'Pregled ili uvoz ovog medija nije dostupan.', invalid: 'Projekt ima neispravne podatke.', home: 'Odaberi novi projekt ili otvori spremljeni projekt.' },
-  en: { tagline: 'Create without limits', create: 'New project', open: 'Open project', save: 'Save project', imports: 'Import media', export: 'Export MP4', exporting: 'Exporting…', success: 'MP4 saved.', timeline: 'Timeline', empty: 'Import a video or photo to start.', inspector: 'Selected clip', title: 'Title (up to 60 characters)', fade: 'Fade in', music: 'Add music', musicVolume: 'Music volume', audioOnly: 'Select an audio file.', duration: 'Photo duration (s)', stop: 'Stop preview', start: 'Start (s)', end: 'End (s)', left: 'Move left', right: 'Move right', remove: 'Remove', split: 'Split at playhead', light: 'Light', dark: 'Dark', system: 'System', sequence: 'Play from selection', saved: 'Project saved.', confirm: 'Discard unsaved changes?', unsupported: 'This media cannot be imported or previewed.', invalid: 'Invalid project data.', home: 'Create a project or open a saved project.' },
+  hr: { tagline: 'Stvaraj bez ograničenja', create: 'Novi projekt', open: 'Otvori projekt', save: 'Spremi projekt', imports: 'Uvezi medije', export: 'Izvezi MP4', exporting: 'Izvoz u tijeku…', success: 'MP4 je spremljen.', timeline: 'Vremenska traka', empty: 'Uvezi videozapis ili fotografiju za početak.', inspector: 'Odabrani isječak', title: 'Naslov (do 60 znakova)', fade: 'Postupno pojavljivanje', dip: 'Prijelaz kroz crno do sljedećeg isječka', music: 'Dodaj glazbu', musicVolume: 'Glasnoća glazbe', audioOnly: 'Odaberi zvučnu datoteku.', duration: 'Trajanje fotografije (s)', stop: 'Zaustavi pregled', start: 'Početak (s)', end: 'Kraj (s)', left: 'Pomakni lijevo', right: 'Pomakni desno', remove: 'Ukloni', split: 'Podijeli na pokazivaču', light: 'Svijetla', dark: 'Tamna', system: 'Sistemska', sequence: 'Reproduciraj od odabira', saved: 'Projekt je spremljen.', confirm: 'Odbaciti nespremljene promjene?', unsupported: 'Pregled ili uvoz ovog medija nije dostupan.', invalid: 'Projekt ima neispravne podatke.', home: 'Odaberi novi projekt ili otvori spremljeni projekt.' },
+  en: { tagline: 'Create without limits', create: 'New project', open: 'Open project', save: 'Save project', imports: 'Import media', export: 'Export MP4', exporting: 'Exporting…', success: 'MP4 saved.', timeline: 'Timeline', empty: 'Import a video or photo to start.', inspector: 'Selected clip', title: 'Title (up to 60 characters)', fade: 'Fade in', dip: 'Dip to black before next clip', music: 'Add music', musicVolume: 'Music volume', audioOnly: 'Select an audio file.', duration: 'Photo duration (s)', stop: 'Stop preview', start: 'Start (s)', end: 'End (s)', left: 'Move left', right: 'Move right', remove: 'Remove', split: 'Split at playhead', light: 'Light', dark: 'Dark', system: 'System', sequence: 'Play from selection', saved: 'Project saved.', confirm: 'Discard unsaved changes?', unsupported: 'This media cannot be imported or previewed.', invalid: 'Invalid project data.', home: 'Create a project or open a saved project.' },
 };
 
 function App() {
@@ -33,6 +33,16 @@ function App() {
   const preview = useRef<HTMLVideoElement>(null);
   const t = strings[language];
   const clip = clips[selected];
+  const clipDuration = clip ? clip.end - clip.start : 0;
+  const fadesIn = selected > 0 && clips[selected - 1].dipAfter === true;
+  const fadesOut = clip?.dipAfter === true && selected < clips.length - 1;
+  const fadeDuration = Math.min(0.3, clipDuration / 2);
+  const fadeOutStart = Math.max(0, clipDuration - fadeDuration - 1 / 30);
+  const blackOpacity = playing && fadeDuration > 0 ? Math.max(
+    fadesIn ? 1 - clipTime / fadeDuration : 0,
+    fadesOut ? Math.min(1, (clipTime - fadeOutStart) / fadeDuration) : 0,
+    0,
+  ) : 0;
 
   useEffect(() => {
     document.documentElement.lang = language;
@@ -42,13 +52,28 @@ function App() {
   }, [language, theme]);
 
   useEffect(() => {
-    if (!playing || clip?.kind !== 'image') return;
-    const timer = window.setTimeout(() => {
-      if (selected < clips.length - 1) setSelected(selected + 1);
-      else setPlaying(false);
-    }, clip.end * 1000);
-    return () => window.clearTimeout(timer);
-  }, [clip, clips.length, playing, selected]);
+    if (!playing || !clip) return;
+    const animated = fadesIn || fadesOut || clip.title?.fade;
+    if (clip.kind === 'video' && !animated) return;
+    const started = performance.now();
+    let animation = 0;
+    function frame(now: number) {
+      if (!clip) return;
+      const elapsed = clip.kind === 'image'
+        ? (now - started) / 1000
+        : Math.max(0, (preview.current?.currentTime ?? clip.start) - clip.start);
+      if (animated) setClipTime(elapsed);
+      if (clip.kind === 'image' && elapsed >= clipDuration) {
+        setClipTime(0);
+        if (selected < clips.length - 1) setSelected(selected + 1);
+        else setPlaying(false);
+        return;
+      }
+      animation = window.requestAnimationFrame(frame);
+    }
+    animation = window.requestAnimationFrame(frame);
+    return () => window.cancelAnimationFrame(animation);
+  }, [clip, clipDuration, clips.length, fadesIn, fadesOut, playing, selected]);
 
   useEffect(() => {
     const player = soundtrack.current;
@@ -116,7 +141,8 @@ function App() {
           /[\x00-\x1f\x7f-\x9f]/.test(title.text) || typeof title.fade !== 'boolean')) {
         throw new Error(t.invalid);
       }
-      next.push({ id: crypto.randomUUID(), path: value.path, start: value.start, end: value.end, ...media, title });
+      if (value.dipAfter !== undefined && typeof value.dipAfter !== 'boolean') throw new Error(t.invalid);
+      next.push({ id: crypto.randomUUID(), path: value.path, start: value.start, end: value.end, ...media, title, dipAfter: value.dipAfter });
     }
     let savedMusic: Music | undefined;
     if (project.music != null) {
@@ -208,7 +234,7 @@ function App() {
     const time = preview.current?.currentTime;
     if (!clip || time === undefined || time <= clip.start + 0.04 || time >= clip.end - 0.04 || clips.length >= 100) return;
     update(clips.flatMap((item, index) => index === selected
-      ? [{ ...item, end: time }, { ...item, id: crypto.randomUUID(), start: time }]
+      ? [{ ...item, end: time, dipAfter: false }, { ...item, id: crypto.randomUUID(), start: time }]
       : [item]));
     select(selected + 1);
   }
@@ -221,6 +247,7 @@ function App() {
       setPlaying(false);
       return;
     }
+    setClipTime(0);
     setSelected(selected + 1);
   }
 
@@ -241,6 +268,7 @@ function App() {
       }
     }
     if (clip.kind === 'image') {
+      setClipTime(0);
       setPlaying(true);
       return;
     }
@@ -290,7 +318,6 @@ function App() {
               if (playing) void event.currentTarget.play().catch(() => setPlaying(false));
             }}
             onTimeUpdate={event => {
-              if (clip.title?.fade) setClipTime(Math.max(0, event.currentTarget.currentTime - clip.start));
               if (event.currentTarget.currentTime >= clip.end && !event.currentTarget.paused) advance();
             }}
             onPause={event => {
@@ -301,10 +328,11 @@ function App() {
             onError={() => { setError(true); setMessage(t.unsupported); }}
           />}
           {clip.title?.text.trim() && <div
-            className={clip.title.fade && playing && clip.kind === 'image' ? 'clip-title clip-title-fade' : 'clip-title'}
-            style={{ opacity: clip.title.fade && playing && clip.kind === 'video' ? Math.min(1, clipTime / 0.4) : undefined }}>
+            className="clip-title"
+            style={{ opacity: clip.title.fade && playing ? Math.min(1, clipTime / 0.4) : undefined }}>
             {clip.title.text.trim()}
           </div>}
+          {blackOpacity > 0 && <div className="dip-overlay" style={{ opacity: blackOpacity }} />}
           </div> : <p>{t.empty}</p>}
         </section>
         {clip && <aside>
@@ -332,6 +360,14 @@ function App() {
             <input type="checkbox" disabled={busy} checked={clip.title.fade}
               onChange={event => editTitle({ text: clip.title!.text, fade: event.target.checked })} />
             {t.fade}
+          </label>}
+          {selected < clips.length - 1 && <label className="title-fade-setting">
+            <input type="checkbox" disabled={busy || playing} checked={clip.dipAfter ?? false}
+              onChange={event => {
+                const dipAfter = event.target.checked;
+                update(clips.map((item, index) => index === selected ? { ...item, dipAfter } : item));
+              }} />
+            {t.dip}
           </label>}
           <button disabled={busy} onClick={startPreview}>{playing ? t.stop : t.sequence}</button>
           <button disabled={busy || selected === 0} onClick={() => move(-1)}>{t.left}</button>
