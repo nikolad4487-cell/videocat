@@ -15,3 +15,4 @@
 - Prijelaz kroz crno između uzastopnih videoisječaka i fotografija, u pregledu i pri izvozu.
 - Poništavanje i ponavljanje izmjena iz alatne trake i tipkovnicom. Ctrl+S sprema projekt.
 - Napredak MP4 izvoza prema broju obrađenih isječaka, završne faze i otkazivanje.
+- Windows paket uključuje FFmpeg i FFprobe s provjerom kontrolnog zbroja pri izgradnji.

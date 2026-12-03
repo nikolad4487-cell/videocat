@@ -15,14 +15,21 @@ jobs:
           node-version: '24'
           cache: npm
       - uses: dtolnay/rust-toolchain@stable
+      - run: ./scripts/prepare-windows-media.ps1
       - run: npm ci
       - run: npm run build
       - run: cargo test --manifest-path src-tauri/Cargo.toml
       - run: npm run tauri build
+      - run: ./scripts/test-windows-package.ps1
       - uses: actions/upload-artifact@v4
         with:
           name: VideoCat-Windows-x64-development
           path: |
             src-tauri/target/release/bundle/nsis/*.exe
             src-tauri/target/release/bundle/msi/*.msi
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VideoCat-FFmpeg-source-and-notices
+          path: dist-media-source/
           if-no-files-found: error

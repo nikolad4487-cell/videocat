@@ -6,9 +6,10 @@ VideoCat je desktop uređivač videa u razvoju. Trenutna verzija otvara lokalne 
 
 ## Pokretanje na Windowsu
 
-Za razvoj trebaju Node.js 24, Rust stable, Microsoft C++ Build Tools, WebView2 i FFmpeg s FFprobeom na putanji PATH. Za MP4 izvoz FFmpeg mora sadržavati libx264 i AAC enkoder.
+Za razvoj trebaju Node.js 24, Rust stable, Microsoft C++ Build Tools, WebView2 i preuzete medijske komponente. Skripta ih priprema i provjerava SHA-256.
 
 ```powershell
+./scripts/prepare-windows-media.ps1
 npm ci
 npm run tauri dev
 ```
@@ -18,10 +19,11 @@ Odaberi **Novi projekt**, uvezi snimke i u inspektoru postavi početak i kraj od
 ## Izrada paketa
 
 ```powershell
+./scripts/prepare-windows-media.ps1
 npm run tauri build
 ```
 
-Windows workflow izrađuje nepotpisane razvojne NSIS i MSI pakete kao artefakte izgradnje. U ovoj fazi oni koriste FFmpeg i FFprobe s korisničkog PATH-a. Za samostalni instalacijski paket preostaje pripremiti i provjeriti redistribuciju medijskih alata.
+Windows workflow izrađuje nepotpisane razvojne NSIS i MSI pakete kao artefakte izgradnje. FFmpeg i FFprobe nalaze se u paketu. Na Windowsu aplikacija najprije koristi alate iz instalacije. GitHub Actions provjerava izvodi li se H.264/AAC kodiranje i analiza instaliranim alatima uz ograničeni PATH.
 
 Vidi [status funkcionalnosti](FEATURE_STATUS.md), [arhitekturu](ARCHITECTURE.md) i [provjere](TESTING.md).
 

@@ -1,0 +1,10 @@
+{
+  "bundle": {
+    "resources": [
+      "media-tools/ffmpeg.exe",
+      "media-tools/ffprobe.exe",
+      "media-tools/FFmpeg-LICENSE.txt",
+      "media-tools/THIRD_PARTY_NOTICES.md"
+    ]
+  }
+}
